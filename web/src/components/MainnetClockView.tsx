@@ -22,12 +22,18 @@ interface ClockData {
 export default function MainnetClockView() {
   const [data, setData] = useState<ClockData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/mainnet/ledger-clock", { cache: "no-store" });
-      if (res.ok) setData(await res.json());
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      setData(json);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to fetch live Mainnet ledgers");
     } finally {
       setLoading(false);
     }
@@ -62,6 +68,18 @@ export default function MainnetClockView() {
           Refresh Mainnet Ledgers
         </button>
       </div>
+
+      {error && (
+        <div className="chrono-card p-4 border-rose-500/40 text-xs font-mono text-rose-200">
+          {error} — click Refresh Mainnet Ledgers to retry.
+        </div>
+      )}
+
+      {!data && loading && (
+        <div className="chrono-card p-8 text-center text-xs font-mono text-slate-400">
+          Streaming live Stellar Public Mainnet ledgers from horizon.stellar.org…
+        </div>
+      )}
 
       {data && (
         <div className="chrono-card p-6">

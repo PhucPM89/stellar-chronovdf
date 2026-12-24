@@ -6,16 +6,34 @@ export const dynamic = "force-dynamic";
 
 const BN254_R = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n;
 
+let lastLedgersCache: Record<string, unknown> | null = null;
+
+async function fetchMainnetLedgers(): Promise<Record<string, unknown>> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch("https://horizon.stellar.org/ledgers?order=desc&limit=8", {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(7000),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Horizon Mainnet returned HTTP ${res.status}`);
+      const json = (await res.json()) as Record<string, unknown>;
+      lastLedgersCache = json;
+      return json;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  if (lastLedgersCache) return lastLedgersCache;
+  throw lastErr instanceof Error ? lastErr : new Error("Horizon Mainnet unreachable");
+}
+
 export async function GET() {
   try {
-    const res = await fetch("https://horizon.stellar.org/ledgers?order=desc&limit=8", {
-      headers: { Accept: "application/json" },
-      next: { revalidate: 10 },
-    });
-    if (!res.ok) {
-      return NextResponse.json({ error: `Horizon Mainnet returned HTTP ${res.status}` }, { status: 502 });
-    }
-    const json = await res.json();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const json = (await fetchMainnetLedgers()) as any;
     const records = (json?._embedded?.records || []).map(
       (r: { sequence: number; hash: string; closed_at: string; successful_transaction_count: number; protocol_version: number }) => {
         const digest = crypto.createHash("sha256").update(Buffer.from(r.hash, "hex")).digest("hex");
