@@ -12,7 +12,7 @@
 | Artifact | Live Link |
 |---|---|
 | **Live Web App (Browser MinRoot VDF Prover + Time Capsules)** | https://stellar-chronovdf.vercel.app |
-| **1080p Demo Video (Unlisted YouTube)** | https://youtu.be/uJAHHWkQBWw |
+| **1080p Demo Video (Unlisted YouTube)** | https://youtu.be/Hhd8WB08srY |
 | **DoraHacks BUIDL (`Stellar Hacks: Full Orbit`)** | https://dorahacks.io/build/56323 |
 | **ChronoVDF Contract (`14,018 B` · 7 fns · Protocol 25 BN254 Fr)** | [`CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES`](https://stellar.expert/explorer/testnet/contract/CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES) |
 | **Genesis Proof A — 50-Step Unbiasable VDF Beacon Verified in 1 TX** | [`08dcdbedeff6...22515d`](https://stellar.expert/explorer/testnet/tx/08dcdbedeff6d1f37e6db8c94fde86f7278da6ef0978cf710fbad1f26422515d) |
