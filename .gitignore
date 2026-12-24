@@ -1,0 +1,13 @@
+/target
+**/node_modules
+**/.next
+**/.vercel
+/web/out
+.secrets.local.json
+.env
+.env.local
+.env*.local
+*.pem
+*.key
+/tmp
+*.log

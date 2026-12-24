@@ -1,0 +1,74 @@
+{
+  "version": "1.0.0",
+  "deployedAt": "2026-12-24T13:30:11.168Z",
+  "network": "Stellar Protocol 30 Testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "mainnetHorizonUrl": "https://horizon.stellar.org",
+  "xlmSacAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "funderAddress": "GASQEF5QLVMJTRSXKNYDJ5OQUBLBFWF3EKTYR37V5NQBSQBGZEBZPNQX",
+  "beneficiaryAddress": "GBAOIOHC4C7CCBJUAEFYPBU26BT56HKRVWU6J6G7E6R7UAHCTUR22HKB",
+  "solverAddress": "GCOMUPC5JBFHUI6VNM2IK3DMRXGYBXEOEK54DF27FDOSRLRTH7F7T3HW",
+  "contract": {
+    "contractId": "CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES",
+    "wasmSizeBytes": 14018,
+    "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES"
+  },
+  "solvencySnapshot": {
+    "liveBalanceStroops": "30000000",
+    "totalAccountedStroops": "30000000",
+    "unattributedSurplusStroops": "0",
+    "isSolvent": true,
+    "ledgerSequence": 6419070
+  },
+  "statsSnapshot": {
+    "challengeCount": 3,
+    "solvedCount": 2,
+    "totalVerifiedMinRootSteps": 110,
+    "totalBountiesPaidStroops": "30000000",
+    "totalEscrowUnlockedStroops": "50000000"
+  },
+  "transactions": [
+    {
+      "description": "Open Beacon Round #1 (50 BN254 Fr MinRoot Steps · 2 XLM Bounty)",
+      "method": "create_challenge",
+      "hash": "59a4b11e087f005e09f1595dee9ea7b034c55f5a3ccd76088ef6c4546f794385",
+      "ledger": 6419065,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/59a4b11e087f005e09f1595dee9ea7b034c55f5a3ccd76088ef6c4546f794385"
+    },
+    {
+      "description": "Verify 50 MinRoot BN254 Fr steps on-chain in 1 TX -> Beacon #1 Randomness Finalized (+2 XLM Solver Bounty)",
+      "method": "verify_vdf_chunk",
+      "hash": "08dcdbedeff6d1f37e6db8c94fde86f7278da6ef0978cf710fbad1f26422515d",
+      "ledger": 6419066,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/08dcdbedeff6d1f37e6db8c94fde86f7278da6ef0978cf710fbad1f26422515d"
+    },
+    {
+      "description": "Lock Time-Capsule #2 (60 MinRoot Steps · 5 XLM Escrow + Sealed Bid Ciphertext)",
+      "method": "create_challenge",
+      "hash": "b51c05ffa4039e70df77c2fe90498156c5b19fc01e33cb3c7a9313d46f036182",
+      "ledger": 6419067,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b51c05ffa4039e70df77c2fe90498156c5b19fc01e33cb3c7a9313d46f036182"
+    },
+    {
+      "description": "Verify Chunk 1/2 (steps 1..30) on Time-Capsule #2",
+      "method": "verify_vdf_chunk",
+      "hash": "0874c02fa7f368831ba6155a81d0661f309118cfb378c25f58bea31c93b7b492",
+      "ledger": 6419068,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/0874c02fa7f368831ba6155a81d0661f309118cfb378c25f58bea31c93b7b492"
+    },
+    {
+      "description": "Verify Chunk 2/2 (steps 31..60) -> Time-Capsule #2 UNLOCKED (5 XLM Released + Sealed Bid Decrypted!)",
+      "method": "verify_vdf_chunk",
+      "hash": "d2ee2489acf0970e43d78dd32a9bd8e7b8eb42777d8a34f75298ce511b26fefe",
+      "ledger": 6419069,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/d2ee2489acf0970e43d78dd32a9bd8e7b8eb42777d8a34f75298ce511b26fefe"
+    },
+    {
+      "description": "Open Live Judge Capsule #3 (40 MinRoot Steps · 1 XLM Bounty + 2 XLM Escrow)",
+      "method": "create_challenge",
+      "hash": "ff7646eebd94e26129ac3eda2f0376f437c28a2771eeb8647df5024cb2fd0255",
+      "ledger": 6419070,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ff7646eebd94e26129ac3eda2f0376f437c28a2771eeb8647df5024cb2fd0255"
+    }
+  ]
+}

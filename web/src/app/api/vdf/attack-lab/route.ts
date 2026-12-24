@@ -1,0 +1,230 @@
+import { NextResponse } from "next/server";
+import {
+  Address,
+  Contract,
+  Networks,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { DEPLOYMENT } from "@/lib/deployment";
+import { computeMinRootRange } from "@/lib/minroot";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const server = new rpc.Server(DEPLOYMENT.rpcUrl);
+const u32 = (n: number) => nativeToScVal(Number(n), { type: "u32" });
+const u64 = (n: number | bigint) => nativeToScVal(BigInt(n), { type: "u64" });
+const i128 = (n: number | bigint) => nativeToScVal(BigInt(n), { type: "i128" });
+const str = (s: string) => nativeToScVal(s, { type: "string" });
+const addr = (a: string) => Address.fromString(a).toScVal();
+const bytes = (buf: Uint8Array | Buffer) => nativeToScVal(Buffer.from(buf), { type: "bytes" });
+const vecSc = (items: xdr.ScVal[]) => xdr.ScVal.scvVec(items);
+
+const BN254_R_HEX = "30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001";
+
+async function simCall(
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[],
+  sourceAcc: Awaited<ReturnType<typeof server.getAccount>>
+) {
+  const tx = new TransactionBuilder(sourceAcc, { fee: "100000", networkPassphrase: Networks.TESTNET })
+    .addOperation(new Contract(contractId).call(method, ...args))
+    .setTimeout(30)
+    .build();
+  return server.simulateTransaction(tx);
+}
+
+function errStr(sim: rpc.Api.SimulateTransactionResponse): string {
+  if ("error" in sim && typeof sim.error === "string") {
+    const m = sim.error.match(/Error\([^)]+\)/);
+    return m ? m[0] : sim.error.slice(0, 110);
+  }
+  return "Unknown error";
+}
+
+export async function POST() {
+  try {
+    const cid = DEPLOYMENT.contract.contractId;
+    const sourceAcc = await server.getAccount(DEPLOYMENT.solverAddress);
+    const results = [];
+
+    // 1. Control: Live Solvency + 1-Step Native BN254 Fr Verification
+    {
+      const solSim = await simCall(cid, "audit_solvency", [addr(DEPLOYMENT.xlmSacAddress)], sourceAcc);
+      const sol = rpc.Api.isSimulationSuccess(solSim) && solSim.result ? scValToNative(solSim.result.retval) : null;
+      const seedHex = "000000000000000000000000000000000000000000000000000000000000002a";
+      const { stepHexes } = computeMinRootRange(seedHex, 0, 1);
+      const stepSim = await simCall(
+        cid,
+        "verify_single_step",
+        [bytes(Buffer.from(seedHex, "hex")), bytes(Buffer.from(stepHexes[0], "hex")), u32(1)],
+        sourceAcc
+      );
+      const okStep = rpc.Api.isSimulationSuccess(stepSim) && stepSim.result && scValToNative(stepSim.result.retval) === true;
+      const passed = Boolean(sol?.is_solvent) && okStep;
+      results.push({
+        id: "control-bn254-solvency",
+        title: "Control: Live Solvency & Native BN254 Fr Bijection",
+        category: "CONTROL",
+        expected: "is_solvent == true && verify_single_step(x, x^(1/5), 1) == true",
+        passed,
+        detail: passed
+          ? `Live SAC (${(Number(sol.live_balance) / 1e7).toFixed(2)} XLM) == Accounted (${(Number(sol.total_accounted) / 1e7).toFixed(2)} XLM); native fr_pow(y, 5) == x + 1 verified.`
+          : "Control failed",
+      });
+    }
+
+    // 2. Exploit #1: Submit Forged VDF Step Output (Skip Sequential Computation)
+    {
+      const fakeSteps = vecSc([bytes(Buffer.from("0000000000000000000000000000000000000000000000000000000000001337", "hex"))]);
+      const sim = await simCall(cid, "verify_vdf_chunk", [u64(3), addr(DEPLOYMENT.solverAddress), fakeSteps], sourceAcc);
+      const err = errStr(sim);
+      results.push({
+        id: "forged-vdf-step",
+        title: "Exploit #1: Submit Forged VDF Root Without Sequential Work",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::InvalidMinRootStep (#10)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && (err.includes("#10") || err.includes("#6")),
+        detail: "Cheating prover tries to submit random y claiming y^5 == x + 1 mod r — native Protocol 25 fr_pow(y, 5) rejects immediately.",
+        errorCode: err,
+      });
+    }
+
+    // 3. Exploit #2: Replay Proof on Already-Solved Beacon #1
+    {
+      const fakeSteps = vecSc([bytes(Buffer.alloc(32, 1))]);
+      const sim = await simCall(cid, "verify_vdf_chunk", [u64(1), addr(DEPLOYMENT.solverAddress), fakeSteps], sourceAcc);
+      const err = errStr(sim);
+      results.push({
+        id: "replay-solved-beacon",
+        title: "Exploit #2: Replay Solved Beacon #1 to Double-Drain Bounty",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::ChallengeAlreadySolved (#6)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#6"),
+        detail: "Once Beacon #1 reaches target_steps and pays its 2 XLM bounty, replaying chunks is atomically blocked.",
+        errorCode: err,
+      });
+    }
+
+    // 4. Exploit #3: Inject Non-Canonical Field Element >= BN254 r
+    {
+      const nonCanon = vecSc([bytes(Buffer.from(BN254_R_HEX, "hex"))]);
+      const sim = await simCall(
+        cid,
+        "create_challenge",
+        [
+          addr(DEPLOYMENT.solverAddress),
+          addr(DEPLOYMENT.xlmSacAddress),
+          u32(1),
+          str("NonCanon"),
+          addr(DEPLOYMENT.beneficiaryAddress),
+          bytes(Buffer.from(BN254_R_HEX, "hex")),
+          u32(10),
+          bytes(Buffer.alloc(0)),
+          i128(10_000_000),
+          i128(0),
+        ],
+        sourceAcc
+      );
+      const err = errStr(sim);
+      void nonCanon;
+      results.push({
+        id: "non-canonical-fr",
+        title: "Exploit #3: Malleability via Non-Canonical Scalar (>= r)",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::InvalidFieldElement (#11)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#11"),
+        detail: "Attacker submits x = r (which aliases 0 mod r) trying to create malleable beacon hashes — strict canonical < r guard rejects.",
+        errorCode: err,
+      });
+    }
+
+    // 5. Exploit #4: Empty Proof Chunk No-Op Spam
+    {
+      const sim = await simCall(cid, "verify_vdf_chunk", [u64(3), addr(DEPLOYMENT.solverAddress), vecSc([])], sourceAcc);
+      const err = errStr(sim);
+      results.push({
+        id: "empty-chunk-noop",
+        title: "Exploit #4: Submit Empty VDF Chunk No-Op",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::EmptyChunk (#7)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && (err.includes("#7") || err.includes("#6")),
+        detail: "Contract blocks zero-step proof submissions to prevent state churn.",
+        errorCode: err,
+      });
+    }
+
+    // 6. Exploit #5: Zero-Step Challenge Creation (Bypass Physical Time)
+    {
+      const sim = await simCall(
+        cid,
+        "create_challenge",
+        [
+          addr(DEPLOYMENT.solverAddress),
+          addr(DEPLOYMENT.xlmSacAddress),
+          u32(1),
+          str("ZeroTime"),
+          addr(DEPLOYMENT.beneficiaryAddress),
+          bytes(Buffer.alloc(32, 2)),
+          u32(0),
+          bytes(Buffer.alloc(0)),
+          i128(10_000_000),
+          i128(0),
+        ],
+        sourceAcc
+      );
+      const err = errStr(sim);
+      results.push({
+        id: "zero-steps-bypass",
+        title: "Exploit #5: Create 0-Step Instant-Unlock VDF Challenge",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::InvalidTargetSteps (#2)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#2"),
+        detail: "Challenges must enforce >= 1 sequential MinRoot step (capped at 100,000).",
+        errorCode: err,
+      });
+    }
+
+    // 7. Exploit #6: Single-Step Domain Index Tampering (Reordering Steps)
+    {
+      const seedHex = "000000000000000000000000000000000000000000000000000000000000002a";
+      const { stepHexes } = computeMinRootRange(seedHex, 0, 1);
+      // Valid y for step 1 tested at step 2 -> must return false!
+      const sim = await simCall(
+        cid,
+        "verify_single_step",
+        [bytes(Buffer.from(seedHex, "hex")), bytes(Buffer.from(stepHexes[0], "hex")), u32(2)],
+        sourceAcc
+      );
+      const ok = rpc.Api.isSimulationSuccess(sim) && sim.result && scValToNative(sim.result.retval) === false;
+      results.push({
+        id: "domain-step-swap",
+        title: "Exploit #6: Step-Index Reordering / Fixed-Point Shortcut",
+        category: "EXPLOIT",
+        expected: "verify_single_step(x, y_1, step=2) == false",
+        passed: ok,
+        detail: "Per-step additive round constant `+ i` binds every 5th-root output uniquely to its exact step position, blocking cycle shortcuts.",
+        errorCode: ok ? "Returned false (Rejected)" : "Unexpected true",
+      });
+    }
+
+    return NextResponse.json({
+      network: DEPLOYMENT.network,
+      contractId: cid,
+      ranAt: new Date().toISOString(),
+      passedCount: results.filter((r) => r.passed).length,
+      totalCount: results.length,
+      results,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Attack Lab failed" },
+      { status: 500 }
+    );
+  }
+}

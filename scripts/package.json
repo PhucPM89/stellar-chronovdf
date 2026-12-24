@@ -1,0 +1,8 @@
+{
+  "name": "chronovdf-scripts",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  }
+}

@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: radial-gradient(circle at 80% 4%, rgba(59, 130, 246, 0.14), transparent 44%),
+    radial-gradient(circle at 12% 96%, rgba(45, 212, 191, 0.10), transparent 44%),
+    #050812;
+  color: #f1f5f9;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: hidden;
+}
+
+.chrono-card {
+  background: linear-gradient(180deg, rgba(13, 21, 40, 0.94) 0%, rgba(8, 13, 27, 0.97) 100%);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: 1rem;
+  box-shadow: 0 12px 34px -16px rgba(0, 0, 0, 0.85);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
