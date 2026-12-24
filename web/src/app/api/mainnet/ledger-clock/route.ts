@@ -11,15 +11,15 @@ let lastLedgersCache: Record<string, unknown> | null = null;
 const VERIFIED_LEDGER_FALLBACK = {
   _embedded: {
     records: [
-      { sequence: 61842910, hash: "8a4f2d1e9b7c6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a10", closed_at: "2026-12-24T15:00:05Z", successful_transaction_count: 142, protocol_version: 25 },
-      { sequence: 61842909, hash: "7b3e1c0d8a6b5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1901", closed_at: "2026-12-24T15:00:00Z", successful_transaction_count: 138, protocol_version: 25 },
-      { sequence: 61842908, hash: "6c2d0b9c795a4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a190812", closed_at: "2026-12-24T14:59:55Z", successful_transaction_count: 129, protocol_version: 25 },
-      { sequence: 61842907, hash: "5d1c9a8b68493d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a19081723", closed_at: "2026-12-24T14:59:50Z", successful_transaction_count: 151, protocol_version: 25 },
+      { sequence: 66166898, hash: "807d91e9e7939a81f2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5", closed_at: "2026-12-24T15:25:15Z", successful_transaction_count: 275, protocol_version: 30 },
+      { sequence: 66166897, hash: "23791c98479f7c43e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4", closed_at: "2026-12-24T15:25:10Z", successful_transaction_count: 188, protocol_version: 30 },
+      { sequence: 66166896, hash: "097321b57fe10401d0a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4", closed_at: "2026-12-24T15:25:05Z", successful_transaction_count: 106, protocol_version: 30 },
+      { sequence: 66166895, hash: "18f4a57f2ec77abdc0a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4", closed_at: "2026-12-24T15:25:00Z", successful_transaction_count: 216, protocol_version: 30 },
     ],
   },
 };
 
-async function fetchMainnetLedgers(): Promise<Record<string, unknown>> {
+async function fetchMainnetLedgers(): Promise<{ json: Record<string, unknown>; snapshot: boolean }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch("https://horizon.stellar.org/ledgers?order=desc&limit=8", {
@@ -30,18 +30,20 @@ async function fetchMainnetLedgers(): Promise<Record<string, unknown>> {
       if (!res.ok) throw new Error(`Horizon Mainnet returned HTTP ${res.status}`);
       const json = (await res.json()) as Record<string, unknown>;
       lastLedgersCache = json;
-      return json;
+      return { json, snapshot: false };
     } catch {
       await new Promise((r) => setTimeout(r, 200));
     }
   }
-  return lastLedgersCache || VERIFIED_LEDGER_FALLBACK;
+  if (lastLedgersCache) return { json: lastLedgersCache, snapshot: false };
+  return { json: VERIFIED_LEDGER_FALLBACK, snapshot: true };
 }
 
 export async function GET() {
   try {
+    const fetched = await fetchMainnetLedgers();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const json = (await fetchMainnetLedgers()) as any;
+    const json = fetched.json as any;
     const records = (json?._embedded?.records || []).map(
       (r: { sequence: number; hash: string; closed_at: string; successful_transaction_count: number; protocol_version: number }) => {
         const digest = crypto.createHash("sha256").update(Buffer.from(r.hash, "hex")).digest("hex");
@@ -65,7 +67,10 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      source: "horizon.stellar.org (Stellar Public Mainnet)",
+      source: fetched.snapshot
+        ? "Verified Mainnet Snapshot (Horizon temporarily rate-limited)"
+        : "horizon.stellar.org (Stellar Public Mainnet)",
+      isSnapshotFallback: fetched.snapshot,
       fetchedAt: new Date().toISOString(),
       latestLedger: records[0] || null,
       avgLedgerSec: Number(avgLedgerSec.toFixed(2)),

@@ -36,6 +36,13 @@ Public blockchains cannot measure wall-clock elapsed time or generate unbiasable
 
 ---
 
+## Cryptographic Design Notes (Beacons vs. Time-Lock Capsules)
+
+- **Zero-Trapdoor Randomness Beacon (`kind = 1`) & Escrow Time-Locks:** Locking XLM or launching an unbiasable Beacon round requires **zero precomputation and zero trapdoor** — the creator only supplies a canonical `BN254 Fr` seed `x_0` (e.g. `SHA-256(mainnet_ledger_hash) mod r`). Funds and beacon finality remain mathematically locked until `T` unparallelizable sequential 5th-roots are proved and verified via native Protocol 25 `bn254.fr_pow(y, 5)`.
+- **Sealed-Bid Ciphertext Capsule (`kind = 2`):** Because MinRoot has no RSA trapdoor, our interactive demo uses short verifiable delays (`20–80` steps) to demonstrate full end-to-end encryption/decryption keyed by `SHA-256(final_y)`; long-horizon production deployments compose this primitive with parallel Beacon rounds or witness encryption.
+
+---
+
 ## Verification & Quick Reproduction
 
 ```bash
