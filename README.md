@@ -27,8 +27,8 @@ Public blockchains cannot measure wall-clock elapsed time or generate unbiasable
 **ChronoVDF** exploits a fundamental algebraic property of Stellar Protocol 25's native `BN254` scalar field `Fr` (order `r = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001`):
 
 - Since `r ≡ 2 (mod 5)`, `gcd(5, r - 1) = 1`. Therefore `x → x^{1/5} mod r` is a **unique bijection** with inverse exponent `d = 5^{-1} mod (r - 1) = 0x26b6a528b427b35493736af8679aad17535cb9d394945a0dcfe7f7a98ccccccd` (254 bits).
-- **Prover (Slow, Strictly Sequential, Unparallelizable):** Must compute `x_i = (x_{i-1} + i)^d mod r` step-by-step (~380 field multiplications per step). Even a 10,000-core GPU cluster cannot compute step `i + 1` before finishing step `i`.
-- **On-Chain Verifier (Instant Native Protocol 25 Host Call):** Executes `env.crypto().bn254().fr_pow(&y_i, 5) == bn254.fr_add(&x_{i-1}, &i)` (~3 field multiplications per step — **`~127×` prover-to-verifier cryptographic asymmetry**!).
+- **Prover (Slow, Strictly Sequential, Unparallelizable):** Must compute `x_i = (x_{i-1} + i)^d mod r` step-by-step (approx. 380 field multiplications per step). Even a 10,000-core GPU cluster cannot compute step `i + 1` before finishing step `i`.
+- **On-Chain Verifier (Instant Native Protocol 25 Host Call):** Executes `env.crypto().bn254().fr_pow(&y_i, 5) == bn254.fr_add(&x_{i-1}, &i)` (approx. 3 field multiplications per step — **`127×` prover-to-verifier cryptographic asymmetry**!).
 - **Unbounded Checkpointed Proofs (`verify_vdf_chunk`):** Supports arbitrary delay `T` via incremental verified chunks.
 - **Two Unlocked Primitives:**
   1. **Unbiasable Randomness Beacon:** Maps live Stellar Mainnet ledger hashes to canonical `Fr` seeds; computing `T` sequential 5th-roots strictly exceeds the ledger close window so validator cartels cannot bias outcomes.
