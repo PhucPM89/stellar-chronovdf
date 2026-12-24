@@ -79,18 +79,40 @@ export async function POST() {
       });
     }
 
+    // Find an active Open challenge dynamically (fallback to Capsule #3) so Attack Lab stays 100% invariant forever!
+    let openChallengeId = 3;
+    try {
+      const stSim = await simCall(cid, "get_stats", [], sourceAcc);
+      if (rpc.Api.isSimulationSuccess(stSim) && stSim.result) {
+        const st = scValToNative(stSim.result.retval);
+        const total = Number(st.challenge_count || 3);
+        for (let id = total; id >= 1; id--) {
+          const cSim = await simCall(cid, "get_challenge", [u64(id)], sourceAcc);
+          if (rpc.Api.isSimulationSuccess(cSim) && cSim.result) {
+            const c = scValToNative(cSim.result.retval);
+            if (Number(c.status) === 0) {
+              openChallengeId = id;
+              break;
+            }
+          }
+        }
+      }
+    } catch {
+      // keep fallback 3
+    }
+
     // 2. Exploit #1: Submit Forged VDF Step Output (Skip Sequential Computation)
     {
       const fakeSteps = vecSc([bytes(Buffer.from("0000000000000000000000000000000000000000000000000000000000001337", "hex"))]);
-      const sim = await simCall(cid, "verify_vdf_chunk", [u64(3), addr(DEPLOYMENT.solverAddress), fakeSteps], sourceAcc);
+      const sim = await simCall(cid, "verify_vdf_chunk", [u64(openChallengeId), addr(DEPLOYMENT.solverAddress), fakeSteps], sourceAcc);
       const err = errStr(sim);
       results.push({
         id: "forged-vdf-step",
-        title: "Exploit #1: Submit Forged VDF Root Without Sequential Work",
+        title: `Exploit #1: Submit Forged VDF Root on Open Challenge #${openChallengeId}`,
         category: "EXPLOIT",
         expected: "Reject with VdfError::InvalidMinRootStep (#10)",
-        passed: !rpc.Api.isSimulationSuccess(sim) && (err.includes("#10") || err.includes("#6")),
-        detail: "Cheating prover tries to submit random y claiming y^5 == x + 1 mod r — native Protocol 25 fr_pow(y, 5) rejects immediately.",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#10"),
+        detail: "Cheating prover submits random y claiming y^5 == x + 1 mod r — native Protocol 25 fr_pow(y, 5) rejects deterministically.",
         errorCode: err,
       });
     }
@@ -146,14 +168,14 @@ export async function POST() {
 
     // 5. Exploit #4: Empty Proof Chunk No-Op Spam
     {
-      const sim = await simCall(cid, "verify_vdf_chunk", [u64(3), addr(DEPLOYMENT.solverAddress), vecSc([])], sourceAcc);
+      const sim = await simCall(cid, "verify_vdf_chunk", [u64(openChallengeId), addr(DEPLOYMENT.solverAddress), vecSc([])], sourceAcc);
       const err = errStr(sim);
       results.push({
         id: "empty-chunk-noop",
-        title: "Exploit #4: Submit Empty VDF Chunk No-Op",
+        title: `Exploit #4: Submit Empty VDF Chunk No-Op on #${openChallengeId}`,
         category: "EXPLOIT",
         expected: "Reject with VdfError::EmptyChunk (#7)",
-        passed: !rpc.Api.isSimulationSuccess(sim) && (err.includes("#7") || err.includes("#6")),
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#7"),
         detail: "Contract blocks zero-step proof submissions to prevent state churn.",
         errorCode: err,
       });

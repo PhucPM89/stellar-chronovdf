@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  Clock,
   Cpu,
   Lock,
   Unlock,
@@ -12,6 +11,7 @@ import {
   RefreshCw,
   CheckCircle2,
   Sparkles,
+  Radio,
 } from "lucide-react";
 import { computeMinRootRange } from "@/lib/minroot";
 
@@ -69,11 +69,13 @@ export default function VdfProverArena({
   onRefresh: () => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [spawnKind, setSpawnKind] = useState<1 | 2>(2);
+  const [spawnSteps, setSpawnSteps] = useState<number>(40);
   const [customSecret, setCustomSecret] = useState("SEALED_BID: 250,000 XLM @ 0.261 USDC — ZERO ORACLE");
+  const [mainnetSeedNote, setMainnetSeedNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [liveProgress, setLiveProgress] = useState<{
     done: number;
-    total: number;
     proveMs: number;
     verifyMs: number;
     ratio: number;
@@ -89,14 +91,31 @@ export default function VdfProverArena({
     challenges[challenges.length - 1] ||
     null;
 
-  async function spawnCapsule() {
+  async function spawnChallenge(useMainnetLedger = false) {
     setBusy("spawn");
     setError(null);
     try {
+      let seedEntropy: string | undefined;
+      if (useMainnetLedger) {
+        const mRes = await fetch("/api/mainnet/ledger-clock", { cache: "no-store" });
+        if (mRes.ok) {
+          const mj = await mRes.json();
+          if (mj.latestLedger?.hash) {
+            seedEntropy = `MAINNET_L${mj.latestLedger.sequence}:${mj.latestLedger.hash}`;
+            setMainnetSeedNote(`Seeded from Mainnet Ledger #${mj.latestLedger.sequence}`);
+          }
+        }
+      }
       const res = await fetch("/api/vdf/prove", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "spawn", targetSteps: 40, secretMessage: customSecret }),
+        body: JSON.stringify({
+          action: "spawn",
+          kind: spawnKind,
+          targetSteps: spawnSteps,
+          secretMessage: customSecret,
+          seedEntropy,
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
@@ -109,11 +128,11 @@ export default function VdfProverArena({
           ledger: json.ledger,
           explorerUrl: json.explorerUrl,
         },
-        ...prev.slice(0, 5),
+        ...prev.slice(0, 6),
       ]);
       await onRefresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to lock time capsule");
+      setError(e instanceof Error ? e.message : "Failed to create challenge");
     } finally {
       setBusy(null);
     }
@@ -125,20 +144,13 @@ export default function VdfProverArena({
     setError(null);
     try {
       const remaining = current.targetSteps - current.verifiedSteps;
-      // Compute REAL sequential 5th roots mod r right here in the browser!
       const { stepHexes, proveMs, verifyMs } = computeMinRootRange(
         current.currentXHex,
         current.verifiedSteps,
         remaining
       );
       const ratio = Math.max(1, Math.round(proveMs / Math.max(0.01, verifyMs)));
-      setLiveProgress({
-        done: remaining,
-        total: remaining,
-        proveMs,
-        verifyMs,
-        ratio,
-      });
+      setLiveProgress({ done: remaining, proveMs, verifyMs, ratio });
 
       const res = await fetch("/api/vdf/prove", {
         method: "POST",
@@ -159,9 +171,9 @@ export default function VdfProverArena({
           txHash: json.txHash,
           ledger: json.ledger,
           explorerUrl: json.explorerUrl,
-          asymmetry: `Proved ${remaining} sequential 5th-roots in ${proveMs.toFixed(1)}ms vs ${verifyMs.toFixed(2)}ms verify (~${ratio}x asymmetry)`,
+          asymmetry: `Local CPU Prover: ${proveMs.toFixed(1)}ms vs Verifier: ${verifyMs.toFixed(2)}ms (~${ratio}x asymmetry)`,
         },
-        ...prev.slice(0, 5),
+        ...prev.slice(0, 6),
       ]);
       await onRefresh();
     } catch (e) {
@@ -174,87 +186,104 @@ export default function VdfProverArena({
   const isOpen = current?.status === "Open";
 
   return (
-    <div className="space-y-6">
-      {/* Hero Banner */}
-      <div className="chrono-card p-6 md:p-8 relative overflow-hidden border-blue-500/35">
-        <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-teal-400/12 blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-400/40 text-[11px] font-mono font-semibold text-teal-300 mb-3">
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              NATIVE PROTOCOL 25 BN254 Fr MINROOT VDF · ZERO ORACLES · ZERO MPC
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.12]">
-              Physical Time On-Chain.{" "}
-              <span className="bg-gradient-to-r from-blue-400 via-cyan-300 to-teal-300 bg-clip-text text-transparent">
-                Unbiasable Randomness &amp; Zero-Committee Time Capsules.
-              </span>
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 mt-3 leading-relaxed">
-              Public blockchains cannot measure wall-clock elapsed time or generate unbiasable randomness without trusting Oracles or MPC committees. <strong className="text-white">ChronoVDF</strong> uses native <strong className="text-teal-300">Protocol 25 BN254 Fr</strong> arithmetic: proving requires unparallelizable sequential 5th-roots <code className="text-blue-300">x^(1/5) mod r</code> (~380 mults/step), while Soroban verifies <code className="text-teal-300">fr_pow(y, 5) == x + i</code> in 1 host call (~3 mults, <strong className="text-teal-300">~127× faster</strong>!).
-            </p>
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs mono uppercase tracking-[0.2em] text-teal-300">
+            <Cpu className="w-3.5 h-3.5" />
+            Live Browser BN254 Fr MinRoot Sequential Prover
           </div>
+          <h1 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.035em] text-white">
+            Compute Real 5th-Roots Locally &amp; Verify On-Chain
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-400">
+            Lock a Zero-Committee Time-Lock Capsule or open an Unbiasable Randomness Beacon seeded directly from Stellar Public Mainnet, run the sequential <code className="text-blue-300">x^(1/5) mod r</code> prover in your browser, and verify every step via Protocol 25 <code className="text-teal-300">bn254.fr_pow(y, 5)</code>.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-teal-400/35">
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Verified Steps</div>
-              <div className="text-xl font-bold font-mono text-teal-300 mt-1">
-                {state?.stats.totalVerifiedMinRootSteps ?? 110}
-              </div>
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-blue-500/35">
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Escrow Unlocked</div>
-              <div className="text-xl font-bold font-mono text-blue-300 mt-1">
-                {(state?.stats.totalEscrowUnlockedXlm ?? 5).toFixed(1)} XLM
-              </div>
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 col-span-2 sm:col-span-1">
-              <div className="text-[10px] font-mono text-slate-400 uppercase">Live Solvency</div>
-              <div className="text-xl font-bold font-mono text-white mt-1">
-                {state?.solvency.isSolvent === false ? "DRIFT" : "100% EXACT"}
-              </div>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            onClick={() => spawnChallenge(true)}
+            disabled={busy !== null}
+            className="px-3.5 py-2.5 rounded-xl border border-teal-400/40 bg-teal-500/10 hover:bg-teal-500/20 text-teal-200 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            Seed From Live Mainnet
+          </button>
+          <button
+            onClick={() => spawnChallenge(false)}
+            disabled={busy !== null}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-stone-200 text-[#050811] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {busy === "spawn" ? "Submitting TX..." : `Create ${spawnKind === 1 ? "Beacon" : "Capsule"} (${spawnSteps}L)`}
+          </button>
         </div>
       </div>
 
-      {/* Live Browser MinRoot VDF Prover + Time-Lock Capsule Unlocker */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 chrono-card p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-mono uppercase tracking-widest text-teal-400 flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5" />
-                Live Browser BN254 Fr Sequential MinRoot Prover
-              </div>
-              <h2 className="text-xl font-bold text-white mt-0.5">
-                Compute Real 5th-Roots Locally &amp; Verify On-Chain
-              </h2>
-            </div>
-
+      {/* Creation Config Bar */}
+      <div className="chrono-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 text-xs mono">
+          <span className="text-slate-400">MODE:</span>
+          <button
+            onClick={() => setSpawnKind(2)}
+            className={`px-3 py-1.5 rounded-lg border ${
+              spawnKind === 2 ? "bg-white text-[#050811] border-white font-semibold" : "border-white/15 text-slate-300"
+            }`}
+          >
+            Time-Lock Capsule
+          </button>
+          <button
+            onClick={() => setSpawnKind(1)}
+            className={`px-3 py-1.5 rounded-lg border ${
+              spawnKind === 1 ? "bg-white text-[#050811] border-white font-semibold" : "border-white/15 text-slate-300"
+            }`}
+          >
+            Randomness Beacon
+          </button>
+          <span className="text-slate-400 ml-2">STEPS:</span>
+          {[20, 40, 80].map((n) => (
             <button
-              onClick={spawnCapsule}
-              disabled={busy !== null}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-blue-500/40 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap"
+              key={n}
+              onClick={() => setSpawnSteps(n)}
+              className={`px-2.5 py-1.5 rounded-lg border ${
+                spawnSteps === n ? "bg-teal-400/20 border-teal-400 text-teal-200 font-semibold" : "border-white/10 text-slate-400"
+              }`}
             >
-              <Plus className="w-3.5 h-3.5 text-teal-300" />
-              {busy === "spawn" ? "Encrypting & Locking..." : "Lock New 40-Step Capsule"}
+              {n}
             </button>
-          </div>
+          ))}
+        </div>
+        {spawnKind === 2 && (
+          <input
+            value={customSecret}
+            onChange={(e) => setCustomSecret(e.target.value)}
+            placeholder="Secret payload encrypted by SHA-256(final_y)"
+            className="flex-1 lg:max-w-md bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs mono text-slate-100"
+          />
+        )}
+      </div>
 
-          {/* Challenge Selector */}
+      {mainnetSeedNote && (
+        <div className="text-xs mono text-teal-300 bg-teal-950/30 border border-teal-400/35 rounded-lg px-4 py-2.5">
+          {mainnetSeedNote}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 chrono-card p-6 space-y-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-mono text-slate-500">CHALLENGE:</span>
+            <span className="text-[11px] mono text-slate-500">CHALLENGE:</span>
             {challenges.map((c) => {
               const sel = current?.id === c.id;
               return (
                 <button
                   key={c.id}
                   onClick={() => setSelectedId(c.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg text-xs mono border transition-colors ${
                     sel
-                      ? "bg-teal-500/20 border-teal-400/60 text-teal-200 font-bold"
-                      : "bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600"
+                      ? "bg-white text-[#050811] border-white font-semibold"
+                      : "bg-white/[0.03] border-white/10 text-slate-400 hover:border-white/25 hover:text-white"
                   }`}
                 >
                   #{c.id} · {c.kind === "RandomnessBeacon" ? "BEACON" : "CAPSULE"} · {c.verifiedSteps}/{c.targetSteps}
@@ -266,23 +295,21 @@ export default function VdfProverArena({
           {current && (
             <div
               className={`p-5 rounded-xl border ${
-                isOpen
-                  ? "bg-slate-950/90 border-blue-500/40"
-                  : "bg-teal-950/20 border-teal-400/45"
+                isOpen ? "bg-[#091122] border-blue-400/35" : "bg-teal-950/20 border-teal-400/45"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
-                  <div className="text-xs font-mono text-slate-400">
+                  <div className="text-[11px] mono text-slate-400">
                     #{current.id} · {current.label}
                   </div>
-                  <div className="text-2xl font-bold font-mono text-white mt-0.5">
+                  <div className="tabular-nums text-3xl font-medium text-white mt-1">
                     {current.verifiedSteps} / {current.targetSteps}{" "}
                     <span className="text-sm font-normal text-teal-300">BN254 Fr MinRoot Steps</span>
                   </div>
                 </div>
                 <span
-                  className={`px-3 py-1 rounded-full text-xs font-mono font-bold border inline-flex items-center gap-1.5 ${
+                  className={`px-3 py-1 rounded-full text-xs mono font-semibold border inline-flex items-center gap-1.5 ${
                     isOpen
                       ? "bg-blue-500/20 border-blue-400/50 text-blue-200"
                       : "bg-teal-500/20 border-teal-400/50 text-teal-200"
@@ -293,93 +320,76 @@ export default function VdfProverArena({
                 </span>
               </div>
 
-              <div className="space-y-2 text-[11px] font-mono bg-slate-950 border border-slate-800 rounded-lg p-3 mb-4">
+              <div className="space-y-2 text-[11px] mono bg-black/60 border border-white/10 rounded-lg p-3.5 mb-4">
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Seed x₀ (mod r):</span>
-                  <span className="text-blue-300 truncate">0x{current.seedX0Hex.slice(0, 32)}…</span>
+                  <span className="text-blue-300 truncate">0x{current.seedX0Hex.slice(0, 34)}…</span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Current State x_k:</span>
-                  <span className="text-teal-300 truncate">0x{current.currentXHex.slice(0, 32)}…</span>
+                  <span className="text-teal-300 truncate">0x{current.currentXHex.slice(0, 34)}…</span>
                 </div>
                 {!isOpen && (
-                  <div className="flex justify-between gap-2 pt-1 border-t border-slate-800">
+                  <div className="flex justify-between gap-2 pt-1.5 border-t border-white/10">
                     <span className="text-slate-400">Unbiasable Beacon Output:</span>
-                    <span className="text-emerald-300 truncate">0x{current.beaconRandomnessHex.slice(0, 32)}…</span>
+                    <span className="text-emerald-300 truncate">0x{current.beaconRandomnessHex.slice(0, 34)}…</span>
                   </div>
                 )}
               </div>
 
               {!isOpen && current.decryptedText && (
                 <div className="p-3.5 rounded-lg bg-emerald-950/35 border border-emerald-500/45 mb-4">
-                  <div className="text-[10px] font-mono text-emerald-400 uppercase mb-1 flex items-center gap-1.5">
+                  <div className="text-[10px] mono text-emerald-400 uppercase mb-1 flex items-center gap-1.5">
                     <Sparkles className="w-3 h-3" /> Decrypted Time-Lock Payload (Key = SHA-256(final_y))
                   </div>
-                  <div className="text-xs font-mono font-bold text-white break-all">
-                    {current.decryptedText}
-                  </div>
+                  <div className="text-xs mono font-semibold text-white break-all">{current.decryptedText}</div>
                 </div>
               )}
 
               {isOpen ? (
-                <div className="space-y-3">
-                  <p className="text-xs text-slate-300">
-                    Click below to compute <strong className="text-teal-300">{current.targetSteps - current.verifiedSteps} sequential 5th-roots</strong> (<code className="text-blue-300">x_i = (x_(i-1) + i)^d mod r</code>) live in your browser, then verify ALL steps atomically on Stellar Protocol 30 via <code className="text-teal-300">bn254.fr_pow(y, 5)</code>!
-                  </p>
-                  <button
-                    onClick={proveAndVerifyLive}
-                    disabled={busy !== null}
-                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-500 hover:to-teal-400 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-                  >
-                    <Play className="w-4 h-4" />
-                    {busy === "prove"
-                      ? "Computing Sequential 5th-Roots & Verifying On-Chain..."
-                      : `Run Browser MinRoot Prover (${current.targetSteps - current.verifiedSteps} Steps) & Unlock Capsule Live!`}
-                  </button>
-                </div>
+                <button
+                  onClick={proveAndVerifyLive}
+                  disabled={busy !== null}
+                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-500 hover:to-teal-400 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                >
+                  <Play className="w-4 h-4" />
+                  {busy === "prove"
+                    ? "Computing Sequential 5th-Roots & Verifying On-Chain..."
+                    : `Run Browser MinRoot Prover (${current.targetSteps - current.verifiedSteps} Steps) & Verify On-Chain`}
+                </button>
               ) : (
-                <div className="space-y-2.5">
-                  <label className="block text-[11px] font-mono text-slate-400">
-                    ENCRYPT YOUR OWN SECRET INTO A NEW ZERO-COMMITTEE TIME CAPSULE:
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      value={customSecret}
-                      onChange={(e) => setCustomSecret(e.target.value)}
-                      className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100"
-                    />
-                    <button
-                      onClick={spawnCapsule}
-                      disabled={busy !== null}
-                      className="px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 text-white text-xs font-bold shrink-0 disabled:opacity-50"
-                    >
-                      Lock Capsule
-                    </button>
-                  </div>
+                <div className="flex items-center justify-between gap-3 text-xs text-slate-300">
+                  <span>Challenge #{current.id} finalized permanently on Stellar Protocol 30.</span>
+                  <button
+                    onClick={() => spawnChallenge(false)}
+                    disabled={busy !== null}
+                    className="px-3.5 py-2 rounded-lg bg-white hover:bg-stone-200 text-[#050811] text-xs font-semibold shrink-0 disabled:opacity-50"
+                  >
+                    New Challenge
+                  </button>
                 </div>
               )}
 
               {liveProgress && (
-                <div className="mt-3 p-3 rounded-lg bg-blue-950/35 border border-blue-500/35 text-[11px] font-mono text-blue-200 flex items-center justify-between gap-2">
+                <div className="mt-3 p-3 rounded-lg bg-blue-950/35 border border-blue-400/35 text-[11px] mono text-blue-200 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-teal-300 shrink-0" />
                     Prover: {liveProgress.proveMs.toFixed(1)}ms · Verifier: {liveProgress.verifyMs.toFixed(2)}ms
                   </span>
-                  <span className="text-teal-300 font-bold">~{liveProgress.ratio}× ASYMMETRY</span>
+                  <span className="text-teal-300 font-semibold">~{liveProgress.ratio}× ASYMMETRY</span>
                 </div>
               )}
             </div>
           )}
 
           {error && (
-            <div className="p-3 rounded-lg bg-rose-950/70 border border-rose-500/50 text-xs font-mono text-rose-200">
+            <div className="p-3 rounded-lg bg-rose-950/70 border border-rose-500/50 text-xs mono text-rose-200">
               {error}
             </div>
           )}
 
-          {/* Receipts */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-slate-500">
+            <div className="flex items-center justify-between text-[11px] mono uppercase tracking-wider text-slate-500">
               <span>Live On-Chain VDF Verification Receipts</span>
               <button onClick={onRefresh} className="inline-flex items-center gap-1 text-slate-400 hover:text-white">
                 <RefreshCw className="w-3 h-3" /> Sync Ledger
@@ -397,12 +407,12 @@ export default function VdfProverArena({
                       href={l.explorerUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-mono text-[11px] underline inline-flex items-center gap-1 shrink-0"
+                      className="mono text-[11px] underline inline-flex items-center gap-1 shrink-0"
                     >
                       L#{l.ledger} · {l.txHash.slice(0, 8)}… <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
-                  {l.asymmetry && <div className="text-[11px] font-mono text-blue-300">{l.asymmetry}</div>}
+                  {l.asymmetry && <div className="text-[11px] mono text-blue-300">{l.asymmetry}</div>}
                 </div>
               ))
             ) : (
@@ -413,8 +423,8 @@ export default function VdfProverArena({
                   rel="noreferrer"
                   className="p-3 rounded-lg bg-blue-950/25 border border-blue-500/35 hover:border-blue-400/60 transition-colors"
                 >
-                  <div className="font-mono text-[10px] text-blue-400">GENESIS BEACON #1 · 1 TX</div>
-                  <div className="text-slate-200 font-semibold mt-0.5 flex items-center justify-between">
+                  <div className="mono text-[10px] text-blue-400">GENESIS BEACON #1 · 1 TX</div>
+                  <div className="text-slate-200 font-medium mt-0.5 flex items-center justify-between">
                     <span>50 MinRoot Steps Verified</span>
                     <ExternalLink className="w-3 h-3 text-blue-400 shrink-0" />
                   </div>
@@ -425,8 +435,8 @@ export default function VdfProverArena({
                   rel="noreferrer"
                   className="p-3 rounded-lg bg-teal-950/25 border border-teal-400/35 hover:border-teal-300/60 transition-colors"
                 >
-                  <div className="font-mono text-[10px] text-teal-400">GENESIS CAPSULE #2 · 60 STEPS</div>
-                  <div className="text-slate-200 font-semibold mt-0.5 flex items-center justify-between">
+                  <div className="mono text-[10px] text-teal-400">GENESIS CAPSULE #2 · 60 STEPS</div>
+                  <div className="text-slate-200 font-medium mt-0.5 flex items-center justify-between">
                     <span>Sealed Bid Unlocked (+5 XLM)</span>
                     <ExternalLink className="w-3 h-3 text-teal-400 shrink-0" />
                   </div>
@@ -436,46 +446,38 @@ export default function VdfProverArena({
           </div>
         </div>
 
-        {/* Right: BN254 Fr Algebraic Asymmetry Proof */}
+        {/* Right: BN254 Fr Algebraic Asymmetry */}
         <div className="lg:col-span-5 chrono-card p-6 flex flex-col justify-between space-y-5">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-widest text-slate-400 mb-2">
-              First-Principles Cryptography (Protocol 25 Native Host)
+            <div className="text-[11px] mono uppercase tracking-widest text-slate-400 mb-2">
+              Protocol 25 Native Scalar Field Algebra
             </div>
-            <h3 className="text-lg font-bold text-white">
+            <h3 className="text-lg font-medium text-white">
               Why BN254 Fr MinRoot Beats Oracles &amp; MPC
             </h3>
             <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-              On Stellar BN254 scalar field <code className="text-blue-300">Fr</code>, prime order <code className="text-blue-300">r ≡ 2 (mod 5)</code> so <code className="text-teal-300">gcd(5, r - 1) = 1</code>. Taking a 5th root is a unique bijection requiring exponentiation by a 254-bit exponent <code className="text-blue-300">d</code> — strictly sequential across steps, impossible to parallelize on GPUs!
+              On Stellar BN254 scalar field <code className="text-blue-300">Fr</code>, <code className="text-blue-300">r ≡ 2 (mod 5)</code> so <code className="text-teal-300">gcd(5, r - 1) = 1</code>. Computing a 5th root is a strictly sequential bijection requiring a 254-bit exponent <code className="text-blue-300">d</code> — GPUs cannot compute step <code className="text-white">i + 1</code> before step <code className="text-white">i</code> finishes.
             </p>
           </div>
 
-          <div className="space-y-3 font-mono text-xs">
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800">
-              <div className="text-blue-400 font-bold">PROVER (SLOW · SEQUENTIAL WALL-CLOCK)</div>
+          <div className="space-y-3 mono text-xs">
+            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="text-blue-400 font-semibold">PROVER (SLOW · SEQUENTIAL WALL-CLOCK)</div>
               <div className="text-slate-200 mt-1">x_i = (x_(i-1) + i)^d mod r</div>
               <div className="text-slate-500 text-[11px] mt-1">
                 254-bit d = 0x26b6a528...8ccccccd · ~380 field mults/step
               </div>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-teal-500/35">
-              <div className="text-teal-300 font-bold">VERIFIER (INSTANT · NATIVE HOST CALL)</div>
+            <div className="p-3.5 rounded-xl bg-teal-950/20 border border-teal-400/35">
+              <div className="text-teal-300 font-semibold">VERIFIER (INSTANT · NATIVE HOST CALL)</div>
               <div className="text-slate-200 mt-1">bn254.fr_pow(y_i, 5) == x_(i-1) + i</div>
               <div className="text-slate-500 text-[11px] mt-1">
-                Only 3 field mults/step · ~127× cryptographic asymmetry!
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800">
-              <div className="text-emerald-300 font-bold">UNLOCKED PRIMITIVES (0 COMMITTEES)</div>
-              <div className="text-slate-400 text-[11px] mt-1 font-sans">
-                Unbiasable lotteries &amp; validator selection, MEV-resistant sealed-bid auctions, and dead-man time-lock vaults secured purely by mathematics.
+                Only 3 field mults/step · ~127× cryptographic asymmetry
               </div>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-400 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-black/60 border border-white/10 text-[11px] mono text-slate-400 flex items-center justify-between">
             <span>ChronoVDF WASM: 14,018 B · 7 Fns</span>
             <a
               href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || "CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES"}`}

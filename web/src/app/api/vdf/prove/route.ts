@@ -98,20 +98,25 @@ export async function POST(req: NextRequest) {
     const cid = DEPLOYMENT.contract.contractId;
 
     if (action === "spawn") {
-      const targetSteps = Math.min(80, Math.max(10, Number(body.targetSteps || 40)));
+      const kind = Number(body.kind) === 1 ? 1 : 2;
+      const targetSteps = Math.min(100, Math.max(10, Number(body.targetSteps || 40)));
+      const seedEntropy = String(body.seedEntropy || `ChronoVDF:Live:${Date.now()}:${Math.random()}`).slice(0, 128);
       const secretMessage = String(body.secretMessage || "SEALED_BID: 150,000 XLM — UNLOCKED BY BN254 MINROOT VDF").slice(0, 120);
       const seedRaw = await simRead(
         cid,
         "derive_seed_fr",
-        [bytes(Buffer.from(`ChronoVDF:Live:${Date.now()}:${Math.random()}`))],
+        [bytes(Buffer.from(seedEntropy))],
         funder.publicKey()
       );
       const seedHex = Buffer.from(seedRaw).toString("hex");
-      const pre = computeMinRootRange(seedHex, 0, targetSteps);
-      const key = crypto.createHash("sha256").update(Buffer.from(pre.finalHex, "hex")).digest();
-      const plainBuf = Buffer.from(secretMessage, "utf8");
-      const ct = Buffer.alloc(plainBuf.length);
-      for (let i = 0; i < plainBuf.length; i++) ct[i] = plainBuf[i] ^ key[i % key.length];
+      let ct = Buffer.alloc(0);
+      if (kind === 2) {
+        const pre = computeMinRootRange(seedHex, 0, targetSteps);
+        const key = crypto.createHash("sha256").update(Buffer.from(pre.finalHex, "hex")).digest();
+        const plainBuf = Buffer.from(secretMessage, "utf8");
+        ct = Buffer.alloc(plainBuf.length);
+        for (let i = 0; i < plainBuf.length; i++) ct[i] = plainBuf[i] ^ key[i % key.length];
+      }
 
       const res = await invokeTx(
         cid,
@@ -119,26 +124,30 @@ export async function POST(req: NextRequest) {
         [
           addr(funder.publicKey()),
           addr(DEPLOYMENT.xlmSacAddress),
-          u32(2),
-          str(`Live Time-Capsule (${targetSteps} MinRoot Steps)`),
+          u32(kind),
+          str(kind === 1 ? `Live VDF Beacon (${targetSteps} Steps)` : `Live Time-Capsule (${targetSteps} Steps)`),
           addr(DEPLOYMENT.beneficiaryAddress),
           bytes(seedRaw),
           u32(targetSteps),
           bytes(ct),
           i128(10_000_000), // 1 XLM solver bounty
-          i128(20_000_000), // 2 XLM escrowed release
+          i128(kind === 2 ? 20_000_000 : 0),
         ],
         funder
       );
       return NextResponse.json({
         ok: true,
         action: "spawn",
+        kind,
         challengeId: Number(res.retval),
         targetSteps,
         txHash: res.txHash,
         ledger: res.ledger,
         explorerUrl: res.explorerUrl,
-        summary: `Locked Time-Capsule #${Number(res.retval)} (${targetSteps} BN254 Fr MinRoot steps · 1 XLM bounty + 2 XLM escrow)`,
+        summary:
+          kind === 1
+            ? `Opened Unbiasable Beacon Round #${Number(res.retval)} (${targetSteps} BN254 Fr steps · 1 XLM solver bounty)`
+            : `Locked Time-Capsule #${Number(res.retval)} (${targetSteps} BN254 Fr MinRoot steps · 1 XLM bounty + 2 XLM escrow)`,
       });
     }
 
