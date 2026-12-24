@@ -40,25 +40,25 @@ function modPow(base, exp, mod) {
 }
 
 function bigIntToBe32(n) {
-  const hex = n.toString(16).padStart(64, "0");
-  return Buffer.from(hex, "hex");
+  return Buffer.from(n.toString(16).padStart(64, "0"), "hex");
 }
 
 function be32ToBigInt(buf) {
   return BigInt("0x" + Buffer.from(buf).toString("hex"));
 }
 
-function computeMinRootChain(startBuf, startStep, steps) {
+function computeMinRootChain(startBuf, startStep, steps, storeAll = true) {
   const t0 = performance.now();
   let cur = be32ToBigInt(startBuf);
-  const out = [];
+  const out = storeAll ? [] : null;
   for (let k = 1; k <= steps; k++) {
     const base = (cur + BigInt(startStep + k)) % BN254_R;
     cur = modPow(base, BN254_D, BN254_R);
-    out.push(bigIntToBe32(cur));
+    if (storeAll) out.push(bigIntToBe32(cur));
   }
   const ms = performance.now() - t0;
-  return { steps: out, finalBuf: out[out.length - 1], ms };
+  const finalBuf = storeAll ? out[out.length - 1] : bigIntToBe32(cur);
+  return { steps: out, finalBuf, ms };
 }
 
 function xorStream(plaintextBuf, key32) {
@@ -114,7 +114,7 @@ async function simRead(contractId, method, args, sourcePub) {
 
 async function invoke(contractId, method, args, signer, desc) {
   const acc = await server.getAccount(signer.publicKey());
-  const tx = new TransactionBuilder(acc, { fee: "1000000", networkPassphrase: Networks.TESTNET })
+  const tx = new TransactionBuilder(acc, { fee: "1500000", networkPassphrase: Networks.TESTNET })
     .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(60)
     .build();
@@ -125,7 +125,7 @@ async function invoke(contractId, method, args, signer, desc) {
     throw new Error(`[${desc}] sendTransaction ERROR: ${JSON.stringify(sendRes.errorResult)}`);
   }
   let getRes = await server.getTransaction(sendRes.hash);
-  for (let i = 0; i < 30 && getRes.status === "NOT_FOUND"; i++) {
+  for (let i = 0; i < 35 && getRes.status === "NOT_FOUND"; i++) {
     await new Promise((r) => setTimeout(r, 1500));
     getRes = await server.getTransaction(sendRes.hash);
   }
@@ -144,9 +144,19 @@ async function invoke(contractId, method, args, signer, desc) {
   return { record, retval };
 }
 
+async function waitForLedger(targetLedger) {
+  for (let i = 0; i < 40; i++) {
+    const latest = await server.getLatestLedger();
+    if (latest.sequence >= targetLedger) return latest.sequence;
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  throw new Error(`Timed out waiting for ledger ${targetLedger}`);
+}
+
 const u32 = (n) => nativeToScVal(Number(n), { type: "u32" });
 const u64 = (n) => nativeToScVal(BigInt(n), { type: "u64" });
 const i128 = (n) => nativeToScVal(BigInt(n), { type: "i128" });
+const boolSc = (b) => nativeToScVal(Boolean(b), { type: "bool" });
 const str = (s) => nativeToScVal(s, { type: "string" });
 const addr = (a) => Address.fromString(a).toScVal();
 const bytes = (buf) => nativeToScVal(Buffer.from(buf), { type: "bytes" });
@@ -158,6 +168,7 @@ async function main() {
   const funder = s.funderSecret ? Keypair.fromSecret(s.funderSecret) : Keypair.random();
   const beneficiary = s.beneficiarySecret ? Keypair.fromSecret(s.beneficiarySecret) : Keypair.random();
   const solver = s.solverSecret ? Keypair.fromSecret(s.solverSecret) : Keypair.random();
+  const watchtower = s.watchtowerSecret ? Keypair.fromSecret(s.watchtowerSecret) : Keypair.random();
 
   fs.writeFileSync(
     secretsPath,
@@ -166,64 +177,65 @@ async function main() {
         funderSecret: funder.secret(),
         beneficiarySecret: beneficiary.secret(),
         solverSecret: solver.secret(),
+        watchtowerSecret: watchtower.secret(),
       },
       null,
       2
     )
   );
 
-  console.log("🔑 Funding Testnet Funder, Beneficiary & VDF Solver via Friendbot...");
+  console.log("🔑 Funding Testnet Funder, Beneficiary, Solver & Bisection Watchtower via Friendbot...");
   await Promise.all([
     friendbot(funder.publicKey()),
     friendbot(beneficiary.publicKey()),
     friendbot(solver.publicKey()),
+    friendbot(watchtower.publicKey()),
   ]);
 
-  const saltHex = "55" + Date.now().toString(16).padStart(62, "0");
+  const saltHex = "56" + Date.now().toString(16).padStart(62, "0");
   const wasmRel = "target/wasm32v1-none/release/chrono_vdf.wasm";
-  const vdfId = deployWasmViaCli(wasmRel, funder.secret(), "ChronoVDF (BN254 Fr MinRoot)", saltHex);
+  const vdfId = deployWasmViaCli(wasmRel, funder.secret(), "ChronoVDF v2.0 (Optimistic O(log T) Bisection + MinRoot)", saltHex);
   const wasmSize = fs.statSync(path.join(ROOT, wasmRel)).size;
   const txs = [];
 
-  // 1. Challenge #1: Unbiasable VDF Randomness Beacon (50 sequential MinRoot steps, verified in 1 TX on Protocol 30!)
-  const seed1 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:Protocol30:Beacon:Genesis:1"))], funder.publicKey());
+  // =========================================================================
+  // MODE A: Direct On-Chain MinRoot Verification (Beacon #1, Capsule #2, Judge Capsule #3)
+  // =========================================================================
+  const seed1 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:Protocol30:Beacon:Genesis:v2:1"))], funder.publicKey());
   const c1 = await invoke(
     vdfId,
     "create_challenge",
     [
       addr(funder.publicKey()),
       addr(XLM_SAC),
-      u32(1), // RandomnessBeacon
+      u32(1),
       str("Beacon #1 · Genesis Unbiasable VDF Round (50 Steps)"),
       addr(beneficiary.publicKey()),
       bytes(seed1),
       u32(50),
       bytes(Buffer.alloc(0)),
-      i128(20_000_000), // 2 XLM solver bounty
+      i128(20_000_000),
       i128(0),
     ],
     funder,
-    "Open Beacon Round #1 (50 BN254 Fr MinRoot Steps · 2 XLM Bounty)"
+    "Mode A · Open Beacon Round #1 (50 BN254 Fr MinRoot Steps · 2 XLM Bounty)"
   );
   txs.push(c1.record);
 
-  const proof1 = computeMinRootChain(seed1, 0, 50);
-  console.log(`⏱️  Computed 50 sequential 5th roots mod r in ${proof1.ms.toFixed(1)}ms`);
+  const proof1 = computeMinRootChain(seed1, 0, 50, true);
   const v1 = await invoke(
     vdfId,
     "verify_vdf_chunk",
     [u64(1), addr(solver.publicKey()), vecSc(proof1.steps.map(bytes))],
     solver,
-    "Verify 50 MinRoot BN254 Fr steps on-chain in 1 TX -> Beacon #1 Randomness Finalized (+2 XLM Solver Bounty)"
+    "Mode A · Verify 50 MinRoot Steps in 1 TX -> Beacon #1 Finalized (+2 XLM)"
   );
   txs.push(v1.record);
 
-  // 2. Challenge #2: Zero-Committee Time-Lock Capsule (60 steps, 2 chunks of 30, decryptable via SHA-256(final_y)!)
-  const seed2 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:TimeCapsule:SealedBid:2"))], funder.publicKey());
-  const proof2 = computeMinRootChain(seed2, 0, 60);
+  const seed2 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:TimeCapsule:SealedBid:v2:2"))], funder.publicKey());
+  const proof2 = computeMinRootChain(seed2, 0, 60, true);
   const secretPlaintext = "SEALED_BID: 420,000 XLM @ 0.258 USDC — UNLOCKED BY PHYSICAL TIME ONLY";
-  const key2 = crypto.createHash("sha256").update(proof2.finalBuf).digest();
-  const cipher2 = xorStream(Buffer.from(secretPlaintext, "utf8"), key2);
+  const cipher2 = xorStream(Buffer.from(secretPlaintext, "utf8"), crypto.createHash("sha256").update(proof2.finalBuf).digest());
 
   const c2 = await invoke(
     vdfId,
@@ -231,17 +243,17 @@ async function main() {
     [
       addr(funder.publicKey()),
       addr(XLM_SAC),
-      u32(2), // TimeLockCapsule
+      u32(2),
       str("Capsule #2 · Zero-Committee Sealed Bid (60 Steps)"),
       addr(beneficiary.publicKey()),
       bytes(seed2),
       u32(60),
       bytes(cipher2),
-      i128(10_000_000), // 1 XLM solver bounty
-      i128(50_000_000), // 5 XLM escrowed release
+      i128(10_000_000),
+      i128(50_000_000),
     ],
     funder,
-    "Lock Time-Capsule #2 (60 MinRoot Steps · 5 XLM Escrow + Sealed Bid Ciphertext)"
+    "Mode A · Lock Time-Capsule #2 (60 MinRoot Steps · 5 XLM Escrow)"
   );
   txs.push(c2.record);
 
@@ -250,7 +262,7 @@ async function main() {
     "verify_vdf_chunk",
     [u64(2), addr(solver.publicKey()), vecSc(proof2.steps.slice(0, 30).map(bytes))],
     solver,
-    "Verify Chunk 1/2 (steps 1..30) on Time-Capsule #2"
+    "Mode A · Verify Chunk 1/2 (steps 1..30) on Capsule #2"
   );
   txs.push(v2a.record);
 
@@ -259,16 +271,14 @@ async function main() {
     "verify_vdf_chunk",
     [u64(2), addr(solver.publicKey()), vecSc(proof2.steps.slice(30, 60).map(bytes))],
     solver,
-    "Verify Chunk 2/2 (steps 31..60) -> Time-Capsule #2 UNLOCKED (5 XLM Released + Sealed Bid Decrypted!)"
+    "Mode A · Verify Chunk 2/2 (steps 31..60) -> Capsule #2 Decrypted (+5 XLM)"
   );
   txs.push(v2b.record);
 
-  // 3. Challenge #3: Open Live Judge Interactive VDF Time Capsule (40 steps so browser proves live in ~2s!)
-  const seed3 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:JudgeLiveVDF:Capsule:3"))], funder.publicKey());
-  const proof3 = computeMinRootChain(seed3, 0, 40);
-  const judgePlaintext = "CHRONOVDF VERIFIED: ZERO ORACLES · PURE BN254 PHYSICAL TIME ON STELLAR P30";
-  const key3 = crypto.createHash("sha256").update(proof3.finalBuf).digest();
-  const cipher3 = xorStream(Buffer.from(judgePlaintext, "utf8"), key3);
+  const seed3 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:JudgeLiveVDF:Capsule:v2:3"))], funder.publicKey());
+  const proof3 = computeMinRootChain(seed3, 0, 40, true);
+  const judgePlaintext = "CHRONOVDF v2.0 VERIFIED: ZERO ORACLES · O(log T) BISECTION ON STELLAR P30";
+  const cipher3 = xorStream(Buffer.from(judgePlaintext, "utf8"), crypto.createHash("sha256").update(proof3.finalBuf).digest());
 
   const c3 = await invoke(
     vdfId,
@@ -276,7 +286,7 @@ async function main() {
     [
       addr(funder.publicKey()),
       addr(XLM_SAC),
-      u32(2), // TimeLockCapsule
+      u32(2),
       str("Capsule #3 · Live Judge Browser VDF Prover (40 Steps)"),
       addr(beneficiary.publicKey()),
       bytes(seed3),
@@ -286,15 +296,246 @@ async function main() {
       i128(20_000_000),
     ],
     funder,
-    "Open Live Judge Capsule #3 (40 MinRoot Steps · 1 XLM Bounty + 2 XLM Escrow)"
+    "Mode A · Open Live Judge Capsule #3 (40 MinRoot Steps · Interactive)"
   );
   txs.push(c3.record);
 
+  // =========================================================================
+  // MODE B-1: Optimistic O(1) Gas VDF — 25,000 REAL Sequential BN254 Fr Steps!
+  // =========================================================================
+  const OPT1_STEPS = 25_000;
+  const optSeed1 = await simRead(
+    vdfId,
+    "derive_seed_fr",
+    [bytes(Buffer.from("Stellar:ChronoVDF:v2:Optimistic25k:1"))],
+    funder.publicKey()
+  );
+  console.log(`⏳ Computing ${OPT1_STEPS.toLocaleString()} REAL sequential BN254 Fr 5th-roots off-chain...`);
+  const optProof1 = computeMinRootChain(optSeed1, 0, OPT1_STEPS, false);
+  console.log(`⏱️  Computed ${OPT1_STEPS.toLocaleString()} sequential steps in ${(optProof1.ms / 1000).toFixed(2)}s!`);
+
+  const o1Open = await invoke(
+    vdfId,
+    "open_optimistic_vdf",
+    [
+      addr(funder.publicKey()),
+      addr(XLM_SAC),
+      str("Optimistic #1 · 25,000-Step Real MinRoot VDF (O(1) Gas)"),
+      bytes(optSeed1),
+      u32(OPT1_STEPS),
+      u32(2), // 2-ledger dispute window (~10s on Testnet)
+      i128(30_000_000), // 3 XLM bounty
+      i128(50_000_000), // 5 XLM bond
+    ],
+    funder,
+    `Mode B · Open Optimistic VDF #1 (${OPT1_STEPS.toLocaleString()} Steps · 3 XLM Bounty · 5 XLM Bond)`
+  );
+  txs.push(o1Open.record);
+
+  const o1Claim = await invoke(
+    vdfId,
+    "submit_optimistic_claim",
+    [addr(solver.publicKey()), u64(1), bytes(optProof1.finalBuf)],
+    solver,
+    `Mode B · Submit O(1) Optimistic Claim for ${OPT1_STEPS.toLocaleString()} Real MinRoot Steps`
+  );
+  txs.push(o1Claim.record);
+
+  const targetFinalizeLedger = o1Claim.record.ledger + 3;
+  console.log(`⏳ Waiting for ledger #${targetFinalizeLedger} so Optimistic #1 dispute window closes...`);
+  await waitForLedger(targetFinalizeLedger);
+
+  const o1Fin = await invoke(
+    vdfId,
+    "finalize_optimistic_vdf",
+    [u64(1)],
+    solver,
+    `Mode B · Finalize ${OPT1_STEPS.toLocaleString()}-Step Optimistic VDF #1 in 1 O(1) TX (Unchallenged!)`
+  );
+  txs.push(o1Fin.record);
+
+  // =========================================================================
+  // MODE B-2: LIVE On-Chain O(log T) Interactive Bisection Fraud-Proof Slash!
+  // 16-step VDF where cheater forges step #11 -> caught in 4 binary rounds -> 100% SLASHED!
+  // =========================================================================
+  const OPT2_STEPS = 16;
+  const FORGE_STEP = 11;
+  const optSeed2 = await simRead(
+    vdfId,
+    "derive_seed_fr",
+    [bytes(Buffer.from("Stellar:ChronoVDF:v2:BisectionSlash:2"))],
+    funder.publicKey()
+  );
+  const honest2 = computeMinRootChain(optSeed2, 0, OPT2_STEPS, true);
+  // Build forged chain identical through step 10, corrupted at step 11, then propagated honestly from forged step 11
+  const forged2 = [optSeed2, ...honest2.steps.slice(0, FORGE_STEP - 1)];
+  let curF = (be32ToBigInt(honest2.steps[FORGE_STEP - 1]) + 0x1337n) % BN254_R;
+  forged2.push(bigIntToBe32(curF));
+  for (let k = FORGE_STEP + 1; k <= OPT2_STEPS; k++) {
+    curF = modPow((curF + BigInt(k)) % BN254_R, BN254_D, BN254_R);
+    forged2.push(bigIntToBe32(curF));
+  }
+  const honestTrace2 = [optSeed2, ...honest2.steps];
+
+  const o2Open = await invoke(
+    vdfId,
+    "open_optimistic_vdf",
+    [
+      addr(funder.publicKey()),
+      addr(XLM_SAC),
+      str("Optimistic #2 · Live O(log T) Bisection Slash (16 Steps)"),
+      bytes(optSeed2),
+      u32(OPT2_STEPS),
+      u32(120),
+      i128(20_000_000), // 2 XLM bounty
+      i128(40_000_000), // 4 XLM bond
+    ],
+    funder,
+    "Mode B · Open Optimistic VDF #2 (16 Steps · 4 XLM Bond · Fraud-Proof Demo)"
+  );
+  txs.push(o2Open.record);
+
+  const o2Claim = await invoke(
+    vdfId,
+    "submit_optimistic_claim",
+    [addr(solver.publicKey()), u64(2), bytes(forged2[OPT2_STEPS])],
+    solver,
+    "Mode B · Cheating Solver Submits Forged Output (Corrupted at Step #11)"
+  );
+  txs.push(o2Claim.record);
+
+  const o2Disp = await invoke(
+    vdfId,
+    "open_bisection_dispute",
+    [addr(watchtower.publicKey()), u64(2)],
+    watchtower,
+    "Mode B · Watchtower Opens Bisection Dispute (Posts 4 XLM Counter-Bond)"
+  );
+  txs.push(o2Disp.record);
+
+  let dState = o2Disp.retval;
+  let roundNum = 1;
+  while (Number(dState.hi) - Number(dState.lo) > 1) {
+    const lo = Number(dState.lo);
+    const hi = Number(dState.hi);
+    const mid = lo + Math.floor((hi - lo) / 2);
+    const pTx = await invoke(
+      vdfId,
+      "bisect_propose_mid",
+      [addr(solver.publicKey()), u64(2), bytes(forged2[mid])],
+      solver,
+      `Mode B · Bisect Round ${roundNum}: Solver proposes midpoint x_${mid} in [${lo}, ${hi}]`
+    );
+    txs.push(pTx.record);
+
+    const agreesWithMid = Buffer.compare(forged2[mid], honestTrace2[mid]) === 0;
+    const pickLeft = !agreesWithMid;
+    const cTx = await invoke(
+      vdfId,
+      "bisect_pick_half",
+      [addr(watchtower.publicKey()), u64(2), boolSc(pickLeft)],
+      watchtower,
+      `Mode B · Bisect Round ${roundNum}: Watchtower narrows to ${pickLeft ? `[${lo}, ${mid}]` : `[${mid}, ${hi}]`}`
+    );
+    txs.push(cTx.record);
+    dState = cTx.retval;
+    roundNum++;
+  }
+
+  const o2Slash = await invoke(
+    vdfId,
+    "resolve_single_step_proof",
+    [u64(2)],
+    watchtower,
+    `Mode B · Single-Step BN254 Fr Proof Isolates Forged Step #${FORGE_STEP} -> 100% SLASH (+8 XLM to Watchtower!)`
+  );
+  txs.push(o2Slash.record);
+
+  // =========================================================================
+  // MODE C: Live MEV-Proof Commit-Reveal Fair Auction Powered by ChronoVDF Beacon!
+  // =========================================================================
+  const seed4 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:FairAuction:Beacon:v2:4"))], funder.publicKey());
+  const c4 = await invoke(
+    vdfId,
+    "create_challenge",
+    [
+      addr(funder.publicKey()),
+      addr(XLM_SAC),
+      u32(1),
+      str("Beacon #4 · MEV-Proof Fair Auction Randomness Seed (20 Steps)"),
+      addr(beneficiary.publicKey()),
+      bytes(seed4),
+      u32(20),
+      bytes(Buffer.alloc(0)),
+      i128(10_000_000),
+      i128(0),
+    ],
+    funder,
+    "Mode C · Open Beacon #4 (20 Steps) for MEV-Proof Fair Auction #1"
+  );
+  txs.push(c4.record);
+
+  const a1Create = await invoke(
+    vdfId,
+    "create_fair_auction",
+    [
+      addr(funder.publicKey()),
+      addr(XLM_SAC),
+      str("Fair Auction #1 · Zero-MEV Commit-Reveal (5 XLM Stake)"),
+      u64(4), // Challenge #4
+      boolSc(false), // Mode A Direct Challenge
+      i128(50_000_000), // 5 XLM entry stake per bidder -> 10 XLM total pool
+    ],
+    funder,
+    "Mode C · Create MEV-Proof Fair Auction #1 Bound to Beacon #4 (5 XLM Stake)"
+  );
+  txs.push(a1Create.record);
+
+  const commitA = crypto.createHash("sha256").update("funder-blind-bid-1").digest();
+  const commitB = crypto.createHash("sha256").update("beneficiary-blind-bid-2").digest();
+  const a1Bid1 = await invoke(
+    vdfId,
+    "commit_fair_bid",
+    [addr(funder.publicKey()), u64(1), bytes(commitA)],
+    funder,
+    "Mode C · Bidder #1 Commits Blind Hash Before VDF Solves"
+  );
+  txs.push(a1Bid1.record);
+
+  const a1Bid2 = await invoke(
+    vdfId,
+    "commit_fair_bid",
+    [addr(beneficiary.publicKey()), u64(1), bytes(commitB)],
+    beneficiary,
+    "Mode C · Bidder #2 Commits Blind Hash Before VDF Solves"
+  );
+  txs.push(a1Bid2.record);
+
+  const proof4 = computeMinRootChain(seed4, 0, 20, true);
+  const v4 = await invoke(
+    vdfId,
+    "verify_vdf_chunk",
+    [u64(4), addr(solver.publicKey()), vecSc(proof4.steps.map(bytes))],
+    solver,
+    "Mode C · Solve Beacon #4 (20 MinRoot Steps) -> Unbiasable Auction Seed Ready"
+  );
+  txs.push(v4.record);
+
+  const a1Settle = await invoke(
+    vdfId,
+    "settle_fair_auction",
+    [u64(1)],
+    solver,
+    "Mode C · Settle MEV-Proof Fair Auction #1 Deterministically via IChronoBeacon (+10 XLM Winner Paid!)"
+  );
+  txs.push(a1Settle.record);
+
+  // Final Solvency & Global Stats Snapshot
   const sol = await simRead(vdfId, "audit_solvency", [addr(XLM_SAC)], funder.publicKey());
   const st = await simRead(vdfId, "get_stats", [], funder.publicKey());
 
   const dep = {
-    version: "1.0.0",
+    version: "2.0.0",
     deployedAt: new Date().toISOString(),
     network: "Stellar Protocol 30 Testnet",
     rpcUrl: RPC_URL,
@@ -303,10 +544,18 @@ async function main() {
     funderAddress: funder.publicKey(),
     beneficiaryAddress: beneficiary.publicKey(),
     solverAddress: solver.publicKey(),
+    watchtowerAddress: watchtower.publicKey(),
     contract: {
       contractId: vdfId,
       wasmSizeBytes: wasmSize,
       explorerUrl: `https://stellar.expert/explorer/testnet/contract/${vdfId}`,
+    },
+    optimisticSummary: {
+      honestRoundSteps: OPT1_STEPS,
+      honestComputeMs: Math.round(optProof1.ms),
+      bisectionSteps: OPT2_STEPS,
+      bisectionForgedStep: FORGE_STEP,
+      bisectionRoundsExecuted: roundNum - 1,
     },
     solvencySnapshot: {
       liveBalanceStroops: String(sol.live_balance),
@@ -321,18 +570,23 @@ async function main() {
       totalVerifiedMinRootSteps: Number(st.total_verified_minroot_steps),
       totalBountiesPaidStroops: String(st.total_bounties_paid_stroops),
       totalEscrowUnlockedStroops: String(st.total_escrow_unlocked_stroops),
+      optimisticRoundCount: Number(st.optimistic_round_count),
+      optimisticFinalizedCount: Number(st.optimistic_finalized_count),
+      fraudSlashCount: Number(st.fraud_slash_count),
+      fairAuctionCount: Number(st.fair_auction_count),
     },
     transactions: txs,
   };
 
   fs.mkdirSync(path.join(ROOT, "deployments"), { recursive: true });
   fs.writeFileSync(path.join(ROOT, "deployments", "testnet.json"), JSON.stringify(dep, null, 2));
-  console.log("\n⏳ CHRONOVDF LIVE TESTNET DEPLOYMENT COMPLETE!");
-  console.log("   ChronoVDF:", vdfId, `(${wasmSize} B)`);
-  console.log("   Solvency :", dep.solvencySnapshot);
+  console.log("\n⏳ CHRONOVDF v2.0 LIVE TESTNET DEPLOYMENT COMPLETE!");
+  console.log("   ChronoVDF v2.0:", vdfId, `(${wasmSize} B)`);
+  console.log("   Stats         :", dep.statsSnapshot);
+  console.log("   Solvency      :", dep.solvencySnapshot);
 }
 
 main().catch((e) => {
-  console.error("❌ CHRONOVDF DEPLOY FAILED:", e);
+  console.error("❌ CHRONOVDF v2.0 DEPLOY FAILED:", e);
   process.exit(1);
 });

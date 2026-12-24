@@ -50,10 +50,10 @@ export default function ChronoAttackLabView() {
             Live Protocol 30 BN254 Fr Algebraic Soundness Suite
           </div>
           <h2 className="text-2xl font-bold text-white tracking-tight">
-            Adversarial Attack Lab (7/7 Live On-Chain Guards)
+            Adversarial Attack Lab (9/9 Live On-Chain Guards)
           </h2>
           <p className="text-sm text-slate-400 mt-1 max-w-2xl">
-            Simulates 1 honest solvency &amp; bijection control + 6 live VDF exploits directly against ChronoVDF on Protocol 30 Testnet — proving provers cannot skip sequential work, forge roots, replay solved beacons, or inject non-canonical scalars ≥ r.
+            Simulates 1 honest solvency, BN254 Fr bijection &amp; IChronoBeacon control + 8 live exploits across Mode A, Mode B O(log T) Optimistic Bisection, and Mode C MEV-Proof Fair Auction directly on Protocol 30 Testnet.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export default function ChronoAttackLabView() {
           className="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-500 hover:to-teal-400 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
         >
           <Play className={`w-4 h-4 ${running ? "animate-pulse" : ""}`} />
-          {running ? "Running 7 Live Simulations..." : "Run Live 7-Vector Attack Suite"}
+          {running ? "Running 9 Live Simulations..." : "Run Live 9-Vector Attack Suite"}
         </button>
       </div>
 

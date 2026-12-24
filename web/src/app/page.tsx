@@ -7,10 +7,11 @@ import VdfProverArena, { type ChronoStatePayload } from "@/components/VdfProverA
 import MainnetClockView from "@/components/MainnetClockView";
 import ChronoAttackLabView from "@/components/ChronoAttackLabView";
 import ChronoSolvencyView from "@/components/ChronoSolvencyView";
+import OptimisticBisectionView from "@/components/OptimisticBisectionView";
 import { DEPLOYMENT } from "@/lib/deployment";
 import { computeMinRootRange } from "@/lib/minroot";
 
-type ViewId = "overview" | "prover" | "clock" | "attack" | "solvency";
+type ViewId = "overview" | "prover" | "bisection" | "clock" | "attack" | "solvency";
 
 const CODE_SNIPPETS = [
   {
@@ -97,8 +98,9 @@ export default function HomePage() {
   const navItems: { id: ViewId; label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "prover", label: "VDF Prover" },
+    { id: "bisection", label: "O(log T) Bisection" },
     { id: "clock", label: "Mainnet Clock" },
-    { id: "attack", label: "Attack Lab" },
+    { id: "attack", label: "Attack Lab (9)" },
     { id: "solvency", label: "Proofs & Solvency" },
   ];
 
@@ -121,7 +123,7 @@ export default function HomePage() {
             />
             <span className="text-sm font-semibold tracking-wider text-white">ChronoVDF</span>
             <span className="hidden rounded border border-teal-400/30 bg-teal-400/10 px-1.5 py-0.5 mono text-[10px] font-medium text-teal-300 xl:inline-block">
-              MinRoot v1.0
+              v2.0 · O(log T)
             </span>
           </button>
 
@@ -213,43 +215,43 @@ export default function HomePage() {
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
-                  onClick={() => navigate("clock")}
+                  onClick={() => navigate("bisection")}
                   className="inline-flex items-center gap-2 rounded-xl border border-teal-400/35 bg-teal-500/10 px-6 py-3.5 text-sm font-medium text-teal-100 transition hover:border-teal-300/60 hover:bg-teal-500/20"
                 >
-                  Inspect Live Mainnet Entropy Clock
+                  Inspect 25,000-Step O(log T) Bisection &amp; Fair Auction
                 </button>
                 <button
                   onClick={() => navigate("attack")}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/[0.08]"
                 >
-                  Run 7-Vector Attack Lab
+                  Run 9-Vector Attack Lab
                 </button>
               </div>
 
               {/* 4 Hairline Architectural Metrics */}
               <div className="mt-16 grid grid-cols-2 gap-8 border-t border-white/15 pt-8 sm:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-400">On-Chain Verified MinRoot Steps</div>
+                  <div className="text-xs text-slate-400">On-Chain MinRoot Steps Settled</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-teal-300 sm:text-3xl">
-                    {state?.stats.totalVerifiedMinRootSteps ?? 150}
+                    {(state?.stats.totalVerifiedMinRootSteps ?? 25130).toLocaleString()}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Prover / Verifier Asymmetry</div>
+                  <div className="text-xs text-slate-400">Optimistic Bisection Scale</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-blue-300 sm:text-3xl">
-                    ~127× <span className="text-sm text-slate-400">380 vs 3 mults</span>
+                    O(1) Gas <span className="text-sm text-slate-400">up to 1M steps</span>
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-400">Attack Lab / Rust Tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    7/7 · 12 PASS
+                    9/9 · 22 PASS
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">ChronoVDF WASM / Solvency Drift</div>
+                  <div className="text-xs text-slate-400">v2.0 WASM / Solvency Drift</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    14 KB · 0 XLM
+                    {Math.round(DEPLOYMENT.contract.wasmSizeBytes / 1024)} KB · 0 XLM
                   </div>
                 </div>
               </div>
@@ -535,6 +537,7 @@ export default function HomePage() {
       {view !== "overview" && (
         <main className="mx-auto max-w-6xl px-5 sm:px-6 py-10">
           {view === "prover" && <VdfProverArena state={state} onRefresh={loadState} />}
+          {view === "bisection" && <OptimisticBisectionView state={state} />}
           {view === "clock" && <MainnetClockView />}
           {view === "attack" && <ChronoAttackLabView />}
           {view === "solvency" && <ChronoSolvencyView state={state} />}
@@ -545,7 +548,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <Clock className="h-3.5 w-3.5 text-teal-400" />
-            <span>ChronoVDF v1.0 · Native BN254 Fr MinRoot Physical-Time Cryptography on Stellar Protocol 30</span>
+            <span>ChronoVDF v2.0 · Optimistic O(log T) Bisection &amp; Native BN254 Fr MinRoot on Stellar Protocol 30</span>
           </div>
           <a
             href={`https://stellar.expert/explorer/testnet/contract/${DEPLOYMENT.contract.contractId}`}

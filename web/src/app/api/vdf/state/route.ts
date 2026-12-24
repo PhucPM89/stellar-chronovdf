@@ -44,6 +44,8 @@ function xorDecrypt(ctBuf: Buffer, finalYBuf: Buffer): string {
   return out.toString("utf8");
 }
 
+const OPT_STATUS = ["Open", "Claimed", "Disputed", "Finalized"] as const;
+
 export async function GET() {
   try {
     const cid = DEPLOYMENT.contract.contractId;
@@ -56,8 +58,8 @@ export async function GET() {
 
     const count = Number(stats.challenge_count || 0);
     const ids = new Set<number>();
-    for (let i = 1; i <= Math.min(3, count); i++) ids.add(i);
-    for (let i = Math.max(1, count - 6); i <= count; i++) ids.add(i);
+    for (let i = 1; i <= Math.min(4, count); i++) ids.add(i);
+    for (let i = Math.max(1, count - 4); i <= count; i++) ids.add(i);
 
     const challenges = await Promise.all(
       Array.from(ids)
@@ -88,7 +90,57 @@ export async function GET() {
         })
     );
 
+    const optCount = Number(stats.optimistic_round_count || 0);
+    const optimisticRounds = await Promise.all(
+      Array.from({ length: Math.min(optCount, 6) }, (_, idx) => idx + 1).map(async (id) => {
+        const r = await simRead(cid, "get_optimistic_round", [nativeToScVal(BigInt(id), { type: "u64" })], sourceAcc);
+        const statusStr =
+          Number(r.status) === 0 && Number(r.slash_count) > 0
+            ? "Slashed & Re-Opened"
+            : OPT_STATUS[Number(r.status)] || "Open";
+        return {
+          id: Number(r.id),
+          label: String(r.label),
+          targetSteps: Number(r.target_steps),
+          disputeWindow: Number(r.challenge_window_ledgers),
+          solverBountyXlm: Number(r.solver_bounty) / 1e7,
+          bondAmountXlm: Number(r.required_bond) / 1e7,
+          status: statusStr,
+          slashCount: Number(r.slash_count || 0),
+          seedX0Hex: Buffer.from(r.seed_x0).toString("hex"),
+          claimedFinalYHex: Buffer.from(r.claimed_final_y).toString("hex"),
+          beaconRandomnessHex: Buffer.from(r.beacon_randomness).toString("hex"),
+          claimLedger: Number(r.claim_ledger),
+          finalizedLedger: Number(r.finalized_ledger),
+        };
+      })
+    );
+
+    const aucCount = Number(stats.fair_auction_count || 0);
+    const fairAuctions = await Promise.all(
+      Array.from({ length: Math.min(aucCount, 6) }, (_, idx) => idx + 1).map(async (id) => {
+        const a = await simRead(cid, "get_fair_auction", [nativeToScVal(BigInt(id), { type: "u64" })], sourceAcc);
+        return {
+          id: Number(a.id),
+          label: String(a.label),
+          vdfMode: Boolean(a.is_optimistic_vdf) ? "Mode B (Optimistic)" : "Mode A (Direct)",
+          vdfId: Number(a.vdf_round_id),
+          entryStakeXlm: Number(a.entry_stake) / 1e7,
+          prizePoolXlm: Number(a.total_pool_stroops) / 1e7,
+          commitsCount: Array.isArray(a.bidders) ? a.bidders.length : 0,
+          settled: Boolean(a.settled),
+          winner: String(a.winner),
+          beaconUsedHex: Buffer.from(a.winning_randomness).toString("hex"),
+        };
+      })
+    );
+
+    const settledOptSteps = optimisticRounds
+      .filter((r) => r.status === "Finalized")
+      .reduce((acc, r) => acc + r.targetSteps, 0);
+
     return NextResponse.json({
+      version: DEPLOYMENT.version,
       network: DEPLOYMENT.network,
       ledgerSequence: Number(stats.ledger_sequence || sol.ledger_sequence || 0),
       contractId: cid,
@@ -99,6 +151,12 @@ export async function GET() {
         totalVerifiedMinRootSteps: Number(stats.total_verified_minroot_steps || 0),
         totalBountiesPaidXlm: Number(stats.total_bounties_paid_stroops || 0) / 1e7,
         totalEscrowUnlockedXlm: Number(stats.total_escrow_unlocked_stroops || 0) / 1e7,
+        optimisticRoundCount: optCount,
+        optimisticFinalizedCount: Number(stats.optimistic_finalized_count || 0),
+        totalOptimisticStepsSettled: settledOptSteps,
+        fraudSlashCount: Number(stats.fraud_slash_count || 0),
+        fairAuctionCount: aucCount,
+        fairAuctionsSettled: fairAuctions.filter((a) => a.settled).length,
       },
       solvency: {
         liveXlm: Number(sol.live_balance || 0) / 1e7,
@@ -106,6 +164,8 @@ export async function GET() {
         isSolvent: Boolean(sol.is_solvent),
       },
       challenges,
+      optimisticRounds,
+      fairAuctions,
       proofTxs: DEPLOYMENT.proofTxs,
     });
   } catch (err) {

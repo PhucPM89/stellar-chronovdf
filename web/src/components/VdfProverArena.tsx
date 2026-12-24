@@ -16,6 +16,7 @@ import {
 import { computeMinRootRange } from "@/lib/minroot";
 
 export interface ChronoStatePayload {
+  version?: string;
   network: string;
   ledgerSequence: number;
   contractId: string;
@@ -26,6 +27,12 @@ export interface ChronoStatePayload {
     totalVerifiedMinRootSteps: number;
     totalBountiesPaidXlm: number;
     totalEscrowUnlockedXlm: number;
+    optimisticRoundCount?: number;
+    optimisticFinalizedCount?: number;
+    totalOptimisticStepsSettled?: number;
+    fraudSlashCount?: number;
+    fairAuctionCount?: number;
+    fairAuctionsSettled?: number;
   };
   solvency: {
     liveXlm: number;
@@ -48,6 +55,33 @@ export interface ChronoStatePayload {
     createdLedger: number;
     solvedLedger: number;
     beaconRandomnessHex: string;
+  }[];
+  optimisticRounds?: {
+    id: number;
+    label: string;
+    targetSteps: number;
+    disputeWindow: number;
+    solverBountyXlm: number;
+    bondAmountXlm: number;
+    status: string;
+    slashCount: number;
+    seedX0Hex: string;
+    claimedFinalYHex: string;
+    beaconRandomnessHex: string;
+    claimLedger: number;
+    finalizedLedger: number;
+  }[];
+  fairAuctions?: {
+    id: number;
+    label: string;
+    vdfMode: string;
+    vdfId: number;
+    entryStakeXlm: number;
+    prizePoolXlm: number;
+    commitsCount: number;
+    settled: boolean;
+    winner: string;
+    beaconUsedHex: string;
   }[];
   proofTxs: { label: string; hash: string; ledger: number }[];
 }
@@ -478,9 +512,9 @@ export default function VdfProverArena({
           </div>
 
           <div className="p-3.5 rounded-xl bg-black/60 border border-white/10 text-[11px] mono text-slate-400 flex items-center justify-between">
-            <span>ChronoVDF WASM: 14,018 B · 7 Fns</span>
+            <span>ChronoVDF v2.0 WASM: 34,287 B · 22 Fns</span>
             <a
-              href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || "CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES"}`}
+              href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || "CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7"}`}
               target="_blank"
               rel="noreferrer"
               className="text-teal-300 hover:text-teal-200 inline-flex items-center gap-1"

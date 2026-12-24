@@ -1,48 +1,29 @@
-# ChronoVDF — DoraHacks Submission Pack (Stellar Hacks: Full Orbit)
+# ChronoVDF v2.0 — Optimistic O(log T) Bisection & Native BN254 Fr MinRoot VDF on Stellar Protocol 30
 
-## BUIDL Name
-ChronoVDF
+**Live Production App:** https://stellar-chronovdf.vercel.app  
+**Demo Video:** https://youtu.be/Hhd8WB08srY  
+**GitHub Repository:** https://github.com/PhucPM89/stellar-chronovdf  
+**Live Protocol 30 Contract:** `CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7` (`34,287 B` optimized WASM · `22` entrypoints · `0` stroops solvency drift)
 
-## Vision / Tagline (<= 256 chars)
-Native Protocol 25 BN254 Fr MinRoot Verifiable Delay Function on Stellar Protocol 30: unparallelizable sequential 5th-root proving vs 127x faster native on-chain fr_pow(y, 5) verification — powering unbiasable randomness beacons & zero-committee Time-Lock Capsules.
+## Problem Statement
+Public smart-contract blockchains cannot measure wall-clock elapsed time or generate unbiasable randomness without trusting off-chain VRF oracles or threshold MPC committees. Naive on-chain VDF verifiers also hit Soroban CPU budgets beyond a few hundred steps.
 
-## Live Demo URL
-https://stellar-chronovdf.vercel.app
+## Architecture & First-Principles Breakthrough (ChronoVDF v2.0)
+ChronoVDF v2.0 exploits Stellar's native **Protocol 25 BN254 scalar field (`Fr`)** host functions (`r ≡ 2 (mod 5)`, so `x -> x^{1/5} mod r` is a unique unparallelizable sequential bijection with **127×** native verification asymmetry: approx. 380 field multiplications to prove vs. approx. 3 via `bn254.fr_pow(y, 5)`), unified across three production modes:
 
-## GitHub Repository
-https://github.com/PhucPM89/stellar-chronovdf
+1. **Mode A — Direct MinRoot VDF:** Instant 1-TX unbiasable randomness beacons and Zero-Committee Time-Lock Capsules (`K = SHA-256(final_y)`).
+2. **Mode B — Optimistic `O(log T)` Interactive Bisection VDF (Up to `1,000,000` Steps in `O(1)` Gas):** Bonded solvers finalize deep real wall-clock VDF chains (`25,000..1,000,000` sequential steps) in a single `O(1)` Soroban TX. Any watchtower can dispute a forged output via `ceil(log2 T)` binary-search turns, ending in **one single native `bn254.fr_pow(hi_x, 5) == lo_x + hi`** check that slashes **100%** of the cheater's bond (and anti-griefing slashes false challengers).
+3. **Mode C — `IChronoBeacon` Cross-Contract Oracle & MEV-Proof Fair Auction:** Any Soroban DeFi protocol can read `get_beacon_randomness(round_id, is_optimistic)`. Includes a live commit-reveal Fair Auction that atomically rejects late bids once VDF output exists.
 
-## Demo Video (Unlisted YouTube)
-https://youtu.be/Hhd8WB08srY
+## Verified Live Protocol 30 Testnet Proofs
+- **25,000-Step Real Sequential VDF Finalized in 1 `O(1)` TX (Ledger `#6424113`):** `https://stellar.expert/explorer/testnet/tx/319f5d01a3706cb7e041f1b603784bd7dde8af8f7a3a588ade5a7e3bf3c78f51`
+- **Live 4-Round `O(log T)` Bisection Fraud-Proof 100% Bond Slash (Ledger `#6424125`):** `https://stellar.expert/explorer/testnet/tx/911a8d00f7b2ad79ebfd1c07ad57c4fca946a608b3d7865e67197e86948a4589`
+- **Live MEV-Proof Fair Auction Settled via `IChronoBeacon` (Ledger `#6424131`):** `https://stellar.expert/explorer/testnet/tx/c8caca1597a6749a1d8cea61b76df6cec4d42e06b993185d554c8e6e81682a63`
+- **Genesis Beacon #1 (50 Steps in 1 TX, Ledger `#6424101`):** `https://stellar.expert/explorer/testnet/tx/1c94e9c08483058d4c7b039437392c9cb5acc8fa0fcb6a884dde715aeeab97ff`
+- **Time-Lock Capsule #2 Decrypted On-Chain (60 Steps, Ledger `#6424104`):** `https://stellar.expert/explorer/testnet/tx/e3ddd676ad1cc051a238309cc5414ed79e85191bcaecb40cc1729a2734f320f9`
 
-## Project Description (Markdown)
-### First-Principles Cryptography: Physical Time On-Chain Without Oracles or MPC
-Public blockchains cannot measure wall-clock elapsed time or produce unbiasable randomness without trusting off-chain VRF oracles or threshold committees.
-
-**ChronoVDF** exploits a fundamental algebraic property of Stellar Protocol 25's native `BN254` scalar field `Fr` (order `r = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001`):
-
-- Since `r ≡ 2 (mod 5)`, `gcd(5, r - 1) = 1`. Therefore `x → x^{1/5} mod r` is a **unique sequential bijection** with 254-bit inverse exponent `d = 5^{-1} mod (r - 1)`.
-- **Prover (Strictly Sequential, Unparallelizable):** Must compute `x_i = (x_{i-1} + i)^d mod r` step-by-step (approx. 380 field multiplications per step). Even a 10,000-core GPU cluster cannot compute step `i + 1` before finishing step `i`.
-- **On-Chain Verifier (Instant Native Host Call):** Executes `env.crypto().bn254().fr_pow(&y_i, 5) == bn254.fr_add(&x_{i-1}, &i)` (approx. 3 field multiplications per step — **`127×` prover-to-verifier cryptographic asymmetry**!).
-- **Unbounded Checkpointed Proofs (`verify_vdf_chunk`):** Enforces strict canonical `< r` bounds, binds round counters against cycle shortcuts, and supports arbitrary delay `T` via incremental verified chunks.
-- **Two Unlocked Primitives:**
-  1. **Zero-Trapdoor Randomness Beacon (`kind = 1`):** Bridges live Stellar Public Mainnet ledger hashes directly into canonical `BN254 Fr` seeds, eliminating validator last-revealer bias completely.
-  2. **Zero-Committee Time-Lock Capsules (`kind = 2`):** Locks XLM escrow and sealed ciphertext encrypted under `SHA-256(final_y)`; any permissionless solver collects the bounty and unlocks the capsule once physical sequential time elapses.
-
-### Live Verifiable Proofs on Stellar Protocol 30 Testnet & Public Mainnet
-- **Live Web App (Browser MinRoot VDF Prover + Time Capsules + Mainnet Clock):** https://stellar-chronovdf.vercel.app
-- **1080p Demo Video (Unlisted YouTube):** https://youtu.be/Hhd8WB08srY
-- **Source Code (MIT · 12/12 Rust Tests):** https://github.com/PhucPM89/stellar-chronovdf
-- **`ChronoVDF` Contract (`14,018 B` · 7 exported fns · Protocol 25 BN254 Fr):** `CAWECZPCXFOWAMKRRAQOGC46OCU3LW75I5TIDNGUNHMWBZEHW5KT32ES`
-- **Genesis Beacon #1 (50 BN254 Fr MinRoot Steps Verified in 1 TX):** `08dcdbedeff6d1f37e6db8c94fde86f7278da6ef0978cf710fbad1f26422515d` (`+2.00 XLM` Solver Bounty)
-- **Genesis Time-Capsule #2 (60 MinRoot Steps Across 2 Chunks):** `d2ee2489acf0970e43d78dd32a9bd8e7b8eb42777d8a34f75298ce511b26fefe` (`+5.00 XLM` Escrow Unlocked + Sealed Bid Decrypted via `SHA-256(final_y)`)
-- **Live Solvency & Proofs:** `100% SOLVENT` · `150` MinRoot Steps Verified On-Chain · `11.00 XLM` Bounties & Escrow Released · `0` stroops drift.
-- **12/12 Rust Unit & Adversarial Tests PASS · 7/7 Live On-Chain Attack Lab Guards · Live Browser CPU MinRoot Benchmark (`120 → 240` steps) · Live Horizon Mainnet Entropy Clock.**
-
-### Independent Zero-Key Verification (30 Seconds)
-```bash
-git clone https://github.com/PhucPM89/stellar-chronovdf.git
-cd stellar-chronovdf
-cargo test --workspace              # 12/12 Rust unit & adversarial tests (0 warnings)
-cd scripts && node verify-live.mjs  # Zero-key live audit + Capsule #2 decryption proof
-```
+## Verification Suite
+- `cargo test --workspace` -> **22/22 PASS** (0 warnings, including full 1,024-step bisection fraud proof, anti-griefing challenger slash, solver/challenger timeouts, and MEV auction guards)
+- `node scripts/verify-live.mjs` -> **100% PASS** (`25,130` steps settled, `0` stroops solvency drift)
+- `node scripts/chrono-solver.mjs --once` -> Autonomous zero-key watchtower recomputation verified
+- Live Web App (`https://stellar-chronovdf.vercel.app`) -> Browser MinRoot Prover, `O(log T)` Bisection Arena, Live Mainnet Entropy Clock, **9/9 Live On-Chain Attack Lab**, and Solvency Auditor

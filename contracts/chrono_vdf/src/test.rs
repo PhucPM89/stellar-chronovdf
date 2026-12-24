@@ -380,3 +380,498 @@ fn test_12_global_stats_and_multi_challenge_solvency() {
     assert_eq!(sol.live_balance, 55_000_000); // id2 bounty + escrow still locked
     assert_eq!(sol.total_accounted, 55_000_000);
 }
+
+
+// =========================================================================
+// CHRONOVDF v2.0 TESTS: OPTIMISTIC O(log T) BISECTION VDF & FAIR AUCTIONS
+// =========================================================================
+
+use soroban_sdk::testutils::Ledger as _;
+
+fn mint_to(h: &Harness, who: &Address, amount: i128) {
+    StellarAssetClient::new(&h.env, &h.token_id).mint(who, &amount);
+}
+
+#[test]
+fn test_13_optimistic_vdf_honest_finalize_o1_gas() {
+    let h = setup();
+    mint_to(&h, &h.solver, 50_000_000);
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Optimistic:50k:Seed"));
+
+    // Open a 512-step optimistic VDF round (same O(1) on-chain code scales to 1,000,000 steps!)
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Optimistic 512-Step Beacon"),
+        &seed,
+        &512,
+        &5,
+        &20_000_000,
+        &30_000_000,
+    );
+
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 512);
+    let final_y = chain.get(511).unwrap();
+
+    let claimed = h.client.submit_optimistic_claim(&h.solver, &rid, &final_y);
+    assert_eq!(claimed.status, OptimisticStatus::Claimed);
+
+    // Premature finalize before challenge window must fail
+    let early = h.client.try_finalize_optimistic_vdf(&rid);
+    assert_eq!(early, Err(Ok(VdfError::ChallengeWindowActive)));
+
+    // Advance past challenge window -> O(1) finalization!
+    h.env.ledger().with_mut(|li| li.sequence_number += 6);
+    let fin = h.client.finalize_optimistic_vdf(&rid);
+    assert_eq!(fin.status, OptimisticStatus::Finalized);
+    assert_ne!(fin.beacon_randomness, BytesN::from_array(&h.env, &[0u8; 32]));
+    assert_eq!(h.token.balance(&h.solver), 70_000_000); // 50M initial + 20M bounty!
+
+    // IChronoBeacon cross-contract getter works
+    let rand = h.client.get_beacon_randomness(&rid, &true);
+    assert_eq!(rand, fin.beacon_randomness);
+
+    let sol = h.client.audit_solvency(&h.token_id);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, 0);
+    assert_eq!(sol.total_accounted, 0);
+}
+
+#[test]
+fn test_14_bisection_fraud_proof_catches_single_forged_step_in_1024_chain() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 100_000_000);
+    mint_to(&h, &challenger, 100_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Fraud:1024:Step777"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "1024-Step Fraud Proof"),
+        &seed,
+        &1024,
+        &10,
+        &25_000_000,
+        &40_000_000,
+    );
+
+    // Compute true 1024-step chain
+    let honest_chain = compute_minroot_chain(&h.env, &seed, 0, 1024);
+
+    // Malicious solver cheats at step 777 (index 776) and continues legitimately from there!
+    let mut forged_states = Vec::new(&h.env);
+    for i in 0..776u32 {
+        forged_states.push_back(honest_chain.get(i).unwrap());
+    }
+    let mut bad_777 = honest_chain.get(776).unwrap().to_array();
+    bad_777[31] ^= 0x05; // Forge step 777!
+    let bad_777_bn = BytesN::from_array(&h.env, &bad_777);
+    forged_states.push_back(bad_777_bn.clone());
+    // Compute remaining steps 778..=1024 honestly from the forged step 777!
+    let tail = compute_minroot_chain(&h.env, &bad_777_bn, 777, 1024 - 777);
+    for i in 0..tail.len() {
+        forged_states.push_back(tail.get(i).unwrap());
+    }
+    let forged_final = forged_states.get(1023).unwrap();
+
+    // Solver posts forged claim in 1 TX
+    h.client.submit_optimistic_claim(&h.solver, &rid, &forged_final);
+
+    // Challenger opens interactive O(log2 1024) = 10-round bisection dispute
+    let mut d = h.client.open_bisection_dispute(&challenger, &rid);
+    assert_eq!(d.lo, 0);
+    assert_eq!(d.hi, 1024);
+
+    // Play 10 binary bisection turns -> converges directly to [776, 777]!
+    while d.hi - d.lo > 1 {
+        let mid = d.lo + (d.hi - d.lo) / 2;
+        let solver_mid = forged_states.get(mid - 1).unwrap();
+        let _ = h.client.bisect_propose_mid(&h.solver, &rid, &solver_mid);
+
+        let honest_mid = honest_chain.get(mid - 1).unwrap();
+        let take_left = solver_mid != honest_mid;
+        d = h.client.bisect_pick_half(&challenger, &rid, &take_left);
+    }
+
+    assert_eq!(d.lo, 776);
+    assert_eq!(d.hi, 777);
+    assert_eq!(d.bisection_steps_taken, 10);
+    assert_eq!(d.turn, BisectionTurn::ReadyForSingleStepProof);
+
+    // ONE SINGLE native Protocol 25 `bn254.fr_pow` check catches step #777 & slashes 100% of Solver's bond!
+    let res = h.client.resolve_single_step_proof(&rid);
+    assert!(res.solver_slashed);
+    assert_eq!(res.single_step_index, 777);
+    assert!(!res.single_step_valid);
+    assert_eq!(res.winner, challenger);
+    assert_eq!(res.payout_stroops, 80_000_000); // Challenger bond (40M) + Slashed solver bond (40M)
+    assert_eq!(h.token.balance(&challenger), 140_000_000);
+    assert_eq!(h.token.balance(&h.solver), 60_000_000);
+
+    // Round automatically re-opens for an honest solver!
+    let r_after = h.client.get_optimistic_round(&rid);
+    assert_eq!(r_after.status, OptimisticStatus::Open);
+    assert_eq!(r_after.slash_count, 1);
+
+    let st = h.client.get_stats();
+    assert_eq!(st.fraud_slash_count, 1);
+    let sol = h.client.audit_solvency(&h.token_id);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, 25_000_000); // Only original bounty remains locked!
+    assert_eq!(sol.total_accounted, 25_000_000);
+}
+
+#[test]
+fn test_15_bisection_anti_griefing_slashes_malicious_challenger() {
+    let h = setup();
+    let griefer = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 100_000_000);
+    mint_to(&h, &griefer, 100_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"AntiGrief:64"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "64-Step Anti-Grief"),
+        &seed,
+        &64,
+        &10,
+        &15_000_000,
+        &25_000_000,
+    );
+
+    let honest_chain = compute_minroot_chain(&h.env, &seed, 0, 64);
+    h.client
+        .submit_optimistic_claim(&h.solver, &rid, &honest_chain.get(63).unwrap());
+
+    // Malicious challenger disputes an HONEST claim!
+    let mut d = h.client.open_bisection_dispute(&griefer, &rid);
+    while d.hi - d.lo > 1 {
+        let mid = d.lo + (d.hi - d.lo) / 2;
+        let _ = h
+            .client
+            .bisect_propose_mid(&h.solver, &rid, &honest_chain.get(mid - 1).unwrap());
+        // Griefer arbitrarily picks right half each time
+        d = h.client.bisect_pick_half(&griefer, &rid, &false);
+    }
+
+    // Single native bn254.fr_pow proves step #64 VALID -> slashes 100% of griefer's bond to Solver!
+    let res = h.client.resolve_single_step_proof(&rid);
+    assert!(!res.solver_slashed);
+    assert!(res.single_step_valid);
+    assert_eq!(res.winner, h.solver);
+    assert_eq!(res.payout_stroops, 65_000_000); // 25M solver bond + 25M griefer bond + 15M bounty
+    assert_eq!(h.token.balance(&h.solver), 140_000_000);
+    assert_eq!(h.token.balance(&griefer), 75_000_000);
+
+    let r = h.client.get_optimistic_round(&rid);
+    assert_eq!(r.status, OptimisticStatus::Finalized);
+    let sol = h.client.audit_solvency(&h.token_id);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.total_accounted, 0);
+}
+
+#[test]
+fn test_16_bisection_timeout_slashes_stalling_solver() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 50_000_000);
+    mint_to(&h, &challenger, 50_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Timeout:Solver"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Timeout Solver"),
+        &seed,
+        &128,
+        &5,
+        &10_000_000,
+        &20_000_000,
+    );
+    h.client.submit_optimistic_claim(&h.solver, &rid, &seed);
+    h.client.open_bisection_dispute(&challenger, &rid);
+
+    // Timeout before deadline rejected
+    assert_eq!(
+        h.client.try_claim_bisection_timeout(&rid),
+        Err(Ok(VdfError::TurnNotExpired))
+    );
+
+    // Solver stalls past turn_deadline -> slashed!
+    h.env.ledger().with_mut(|li| li.sequence_number += 31);
+    let res = h.client.claim_bisection_timeout(&rid);
+    assert!(res.solver_slashed);
+    assert_eq!(res.winner, challenger);
+    assert_eq!(h.token.balance(&challenger), 70_000_000);
+    assert_eq!(h.client.get_optimistic_round(&rid).status, OptimisticStatus::Open);
+}
+
+#[test]
+fn test_17_bisection_timeout_slashes_stalling_challenger() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 50_000_000);
+    mint_to(&h, &challenger, 50_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Timeout:Challenger"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Timeout Challenger"),
+        &seed,
+        &16,
+        &5,
+        &10_000_000,
+        &20_000_000,
+    );
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 16);
+    h.client
+        .submit_optimistic_claim(&h.solver, &rid, &chain.get(15).unwrap());
+    h.client.open_bisection_dispute(&challenger, &rid);
+    h.client
+        .bisect_propose_mid(&h.solver, &rid, &chain.get(7).unwrap());
+
+    // Challenger stalls -> slashed, Solver finalized & paid!
+    h.env.ledger().with_mut(|li| li.sequence_number += 31);
+    let res = h.client.claim_bisection_timeout(&rid);
+    assert!(!res.solver_slashed);
+    assert_eq!(res.winner, h.solver);
+    assert_eq!(h.token.balance(&h.solver), 80_000_000);
+    assert_eq!(
+        h.client.get_optimistic_round(&rid).status,
+        OptimisticStatus::Finalized
+    );
+}
+
+#[test]
+fn test_18_bisection_rejects_wrong_turn_and_non_party() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    let stranger = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 50_000_000);
+    mint_to(&h, &challenger, 50_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"TurnGuard"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Turn Guard"),
+        &seed,
+        &32,
+        &5,
+        &10_000_000,
+        &20_000_000,
+    );
+    h.client.submit_optimistic_claim(&h.solver, &rid, &seed);
+    h.client.open_bisection_dispute(&challenger, &rid);
+
+    // Challenger cannot pick before solver proposes
+    assert_eq!(
+        h.client.try_bisect_pick_half(&challenger, &rid, &true),
+        Err(Ok(VdfError::NotYourTurn))
+    );
+    // Stranger cannot propose mid
+    assert_eq!(
+        h.client.try_bisect_propose_mid(&stranger, &rid, &seed),
+        Err(Ok(VdfError::NotDisputeParty))
+    );
+    // Premature single-step resolve rejected when hi - lo > 1
+    assert_eq!(
+        h.client.try_resolve_single_step_proof(&rid),
+        Err(Ok(VdfError::BisectionNotSingleStep))
+    );
+}
+
+#[test]
+fn test_19_optimistic_rejects_non_canonical_fr_and_late_dispute() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 50_000_000);
+    mint_to(&h, &challenger, 50_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"CanonicalOpt"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Canon Guard"),
+        &seed,
+        &32,
+        &4,
+        &10_000_000,
+        &20_000_000,
+    );
+
+    // Non-canonical >= r claim rejected
+    let non_canon = BytesN::from_array(&h.env, &BN254_FR_MODULUS_BE);
+    assert_eq!(
+        h.client.try_submit_optimistic_claim(&h.solver, &rid, &non_canon),
+        Err(Ok(VdfError::InvalidFieldElement))
+    );
+
+    h.client.submit_optimistic_claim(&h.solver, &rid, &seed);
+    // Advance past challenge window -> dispute rejected!
+    h.env.ledger().with_mut(|li| li.sequence_number += 5);
+    assert_eq!(
+        h.client.try_open_bisection_dispute(&challenger, &rid),
+        Err(Ok(VdfError::ChallengeWindowExpired))
+    );
+}
+
+#[test]
+fn test_20_mev_proof_fair_auction_end_to_end_and_late_commit_blocked() {
+    let h = setup();
+    let alice = Address::generate(&h.env);
+    let bob = Address::generate(&h.env);
+    let carol = Address::generate(&h.env);
+    let late_mev = Address::generate(&h.env);
+    for u in [&alice, &bob, &carol, &late_mev, &h.solver] {
+        mint_to(&h, u, 100_000_000);
+    }
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Auction:VDF:Round"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Auction Entropy Beacon"),
+        &seed,
+        &64,
+        &4,
+        &10_000_000,
+        &20_000_000,
+    );
+
+    let aid = h.client.create_fair_auction(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "MEV-Free Liquidation Draw"),
+        &rid,
+        &true,
+        &10_000_000,
+    );
+
+    let c1 = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"AliceBid"));
+    let c2 = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"BobBid"));
+    let c3 = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"CarolBid"));
+    h.client.commit_fair_bid(&alice, &aid, &c1);
+    h.client.commit_fair_bid(&bob, &aid, &c2);
+    h.client.commit_fair_bid(&carol, &aid, &c3);
+
+    // Duplicate bidder rejected
+    assert_eq!(
+        h.client.try_commit_fair_bid(&alice, &aid, &c1),
+        Err(Ok(VdfError::DuplicateBidder))
+    );
+    // Settling before VDF finalized rejected
+    assert_eq!(
+        h.client.try_settle_fair_auction(&aid),
+        Err(Ok(VdfError::AuctionVdfNotReady))
+    );
+
+    // Solver submits VDF claim -> commits immediately lock against MEV frontrunners!
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 64);
+    h.client
+        .submit_optimistic_claim(&h.solver, &rid, &chain.get(63).unwrap());
+    assert_eq!(
+        h.client.try_commit_fair_bid(&late_mev, &aid, &c1),
+        Err(Ok(VdfError::AuctionCommitsClosed))
+    );
+
+    // Finalize VDF -> settle Fair Auction!
+    h.env.ledger().with_mut(|li| li.sequence_number += 5);
+    h.client.finalize_optimistic_vdf(&rid);
+    let settled = h.client.settle_fair_auction(&aid);
+    assert!(settled.settled);
+    assert_eq!(settled.total_pool_stroops, 30_000_000);
+    assert!(settled.winner == alice || settled.winner == bob || settled.winner == carol);
+    assert_eq!(h.token.balance(&settled.winner), 120_000_000); // 100M - 10M + 30M!
+
+    // Double settle rejected
+    assert_eq!(
+        h.client.try_settle_fair_auction(&aid),
+        Err(Ok(VdfError::AuctionAlreadySettled))
+    );
+
+    // 0 stroops drift!
+    let sol = h.client.audit_solvency(&h.token_id);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, 0);
+    assert_eq!(sol.total_accounted, 0);
+}
+
+#[test]
+fn test_21_optimistic_rejects_invalid_params() {
+    let h = setup();
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"BadParams"));
+    // target_steps < 2 rejected
+    assert_eq!(
+        h.client.try_open_optimistic_vdf(
+            &h.creator,
+            &h.token_id,
+            &String::from_str(&h.env, "TooSmall"),
+            &seed,
+            &1,
+            &5,
+            &10_000_000,
+            &10_000_000,
+        ),
+        Err(Ok(VdfError::InvalidTargetSteps))
+    );
+    // challenge window < 2 rejected
+    assert_eq!(
+        h.client.try_open_optimistic_vdf(
+            &h.creator,
+            &h.token_id,
+            &String::from_str(&h.env, "ShortWin"),
+            &seed,
+            &100,
+            &1,
+            &10_000_000,
+            &10_000_000,
+        ),
+        Err(Ok(VdfError::InvalidChallengeWindow))
+    );
+    // zero bond rejected
+    assert_eq!(
+        h.client.try_open_optimistic_vdf(
+            &h.creator,
+            &h.token_id,
+            &String::from_str(&h.env, "ZeroBond"),
+            &seed,
+            &100,
+            &5,
+            &10_000_000,
+            &0,
+        ),
+        Err(Ok(VdfError::InvalidBondAmount))
+    );
+}
+
+#[test]
+fn test_22_beacon_getter_rejects_unsolved_and_works_for_mode_a() {
+    let h = setup();
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"BeaconA"));
+    let cid = h.client.create_challenge(
+        &h.creator,
+        &h.token_id,
+        &ChallengeKind::RandomnessBeacon,
+        &String::from_str(&h.env, "Direct Beacon"),
+        &h.beneficiary,
+        &seed,
+        &10,
+        &Bytes::new(&h.env),
+        &10_000_000,
+        &0,
+    );
+    assert_eq!(
+        h.client.try_get_beacon_randomness(&cid, &false),
+        Err(Ok(VdfError::BeaconNotReady))
+    );
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 10);
+    let rec = h.client.verify_vdf_chunk(&cid, &h.solver, &chain);
+    assert_eq!(
+        h.client.get_beacon_randomness(&cid, &false),
+        rec.beacon_randomness
+    );
+}

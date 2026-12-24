@@ -53,7 +53,7 @@ export async function POST() {
     const sourceAcc = await server.getAccount(DEPLOYMENT.solverAddress);
     const results = [];
 
-    // 1. Control: Live Solvency + 1-Step Native BN254 Fr Verification
+    // 1. Control: Live Solvency + Native BN254 Fr Bijection + IChronoBeacon Oracle
     {
       const solSim = await simCall(cid, "audit_solvency", [addr(DEPLOYMENT.xlmSacAddress)], sourceAcc);
       const sol = rpc.Api.isSimulationSuccess(solSim) && solSim.result ? scValToNative(solSim.result.retval) : null;
@@ -66,20 +66,22 @@ export async function POST() {
         sourceAcc
       );
       const okStep = rpc.Api.isSimulationSuccess(stepSim) && stepSim.result && scValToNative(stepSim.result.retval) === true;
-      const passed = Boolean(sol?.is_solvent) && okStep;
+      const beaconSim = await simCall(cid, "get_beacon_randomness", [u64(1), nativeToScVal(true, { type: "bool" })], sourceAcc);
+      const okBeacon = rpc.Api.isSimulationSuccess(beaconSim) && Boolean(beaconSim.result);
+      const passed = Boolean(sol?.is_solvent) && okStep && okBeacon;
       results.push({
         id: "control-bn254-solvency",
-        title: "Control: Live Solvency & Native BN254 Fr Bijection",
+        title: "Control: Solvency + Native BN254 Fr + IChronoBeacon (25,000-Step Mode B)",
         category: "CONTROL",
-        expected: "is_solvent == true && verify_single_step(x, x^(1/5), 1) == true",
+        expected: "is_solvent == true && verify_single_step == true && IChronoBeacon(Mode B #1) live",
         passed,
         detail: passed
-          ? `Live SAC (${(Number(sol.live_balance) / 1e7).toFixed(2)} XLM) == Accounted (${(Number(sol.total_accounted) / 1e7).toFixed(2)} XLM); native fr_pow(y, 5) == x + 1 verified.`
+          ? `Live SAC (${(Number(sol.live_balance) / 1e7).toFixed(2)} XLM) == Accounted (${(Number(sol.total_accounted) / 1e7).toFixed(2)} XLM); fr_pow(y,5) & IChronoBeacon #1 verified.`
           : "Control failed",
       });
     }
 
-    // Find an active Open challenge dynamically (fallback to Capsule #3) so Attack Lab stays 100% invariant forever!
+    // Find an active Open challenge dynamically (fallback to Capsule #3)
     let openChallengeId = 3;
     try {
       const stSim = await simCall(cid, "get_stats", [], sourceAcc);
@@ -101,7 +103,7 @@ export async function POST() {
       // keep fallback 3
     }
 
-    // 2. Exploit #1: Submit Forged VDF Step Output (Skip Sequential Computation)
+    // 2. Exploit #1: Submit Forged VDF Step Output
     {
       const fakeSteps = vecSc([bytes(Buffer.from("0000000000000000000000000000000000000000000000000000000000001337", "hex"))]);
       const sim = await simCall(cid, "verify_vdf_chunk", [u64(openChallengeId), addr(DEPLOYMENT.solverAddress), fakeSteps], sourceAcc);
@@ -135,7 +137,6 @@ export async function POST() {
 
     // 4. Exploit #3: Inject Non-Canonical Field Element >= BN254 r
     {
-      const nonCanon = vecSc([bytes(Buffer.from(BN254_R_HEX, "hex"))]);
       const sim = await simCall(
         cid,
         "create_challenge",
@@ -154,7 +155,6 @@ export async function POST() {
         sourceAcc
       );
       const err = errStr(sim);
-      void nonCanon;
       results.push({
         id: "non-canonical-fr",
         title: "Exploit #3: Malleability via Non-Canonical Scalar (>= r)",
@@ -207,16 +207,15 @@ export async function POST() {
         category: "EXPLOIT",
         expected: "Reject with VdfError::InvalidTargetSteps (#2)",
         passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#2"),
-        detail: "Challenges must enforce >= 1 sequential MinRoot step (capped at 100,000).",
+        detail: "Challenges must enforce >= 1 sequential MinRoot step.",
         errorCode: err,
       });
     }
 
-    // 7. Exploit #6: Single-Step Domain Index Tampering (Reordering Steps)
+    // 7. Exploit #6: Single-Step Domain Index Tampering
     {
       const seedHex = "000000000000000000000000000000000000000000000000000000000000002a";
       const { stepHexes } = computeMinRootRange(seedHex, 0, 1);
-      // Valid y for step 1 tested at step 2 -> must return false!
       const sim = await simCall(
         cid,
         "verify_single_step",
@@ -230,8 +229,43 @@ export async function POST() {
         category: "EXPLOIT",
         expected: "verify_single_step(x, y_1, step=2) == false",
         passed: ok,
-        detail: "Per-step additive round constant `+ i` binds every 5th-root output uniquely to its exact step position, blocking cycle shortcuts.",
+        detail: "Per-step additive round constant `+ i` binds every 5th-root output uniquely to its exact step position.",
         errorCode: ok ? "Returned false (Rejected)" : "Unexpected true",
+      });
+    }
+
+    // 8. Exploit #7 (Mode B v2.0): Post-Finality Griefing Dispute on Finalized 25,000-Step Optimistic VDF #1
+    {
+      const sim = await simCall(cid, "open_bisection_dispute", [addr(DEPLOYMENT.solverAddress), u64(1)], sourceAcc);
+      const err = errStr(sim);
+      results.push({
+        id: "modeb-post-finality-dispute",
+        title: "Exploit #7 (Mode B): Grief Finalized 25,000-Step Optimistic VDF #1",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::InvalidRoundState (#17)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#17"),
+        detail: "Once an Optimistic VDF round clears its dispute window and finalizes in O(1) gas, late griefing disputes are atomically rejected.",
+        errorCode: err,
+      });
+    }
+
+    // 9. Exploit #8 (Mode C v2.0): MEV Front-Run Late Bid Commit on Settled Fair Auction #1
+    {
+      const sim = await simCall(
+        cid,
+        "commit_fair_bid",
+        [addr(DEPLOYMENT.solverAddress), u64(1), bytes(Buffer.alloc(32, 0xaa))],
+        sourceAcc
+      );
+      const err = errStr(sim);
+      results.push({
+        id: "modec-late-mev-commit",
+        title: "Exploit #8 (Mode C): Late MEV Bid Commit After VDF Beacon Solves",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::AuctionAlreadySettled (#27)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#27"),
+        detail: "Fair Auction blocks late commitments once VDF output is known or settled — zero MEV last-look sniping.",
+        errorCode: err,
       });
     }
 
