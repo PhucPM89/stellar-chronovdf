@@ -12,7 +12,7 @@ export default function OptimisticBisectionView({ state }: { state: ChronoStateP
       <div className="border-b border-white/10 pb-6">
         <div className="inline-flex items-center gap-2 text-xs mono uppercase tracking-[0.2em] text-teal-300">
           <GitBranch className="w-3.5 h-3.5" />
-          ChronoVDF v2.0 · Optimistic O(log T) Bisection &amp; MEV-Proof Fair Auctions
+          ChronoVDF v3.0 · Optimistic O(log T) Bisection &amp; MEV-Proof Fair Auctions
         </div>
         <h1 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.035em] text-white">
           Scale to 1,000,000 Sequential Steps in O(1) Gas
@@ -205,7 +205,7 @@ export default function OptimisticBisectionView({ state }: { state: ChronoStateP
       {/* Live Contract Explorer Footer */}
       {state?.contractId && (
         <div className="chrono-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs mono text-slate-400">
-          <span>ChronoVDF v2.0 · 22 Exported Functions · {state.wasmSizeBytes.toLocaleString()} B WASM</span>
+          <span>ChronoVDF v3.0 · 22 Exported Functions · {state.wasmSizeBytes.toLocaleString()} B WASM</span>
           <a
             href={`https://stellar.expert/explorer/testnet/contract/${state.contractId}`}
             target="_blank"

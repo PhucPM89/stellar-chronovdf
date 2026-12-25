@@ -672,6 +672,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "disputes_survived"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "finalized_ledger"
                     },
                     "val": {
@@ -692,6 +700,14 @@
                     },
                     "val": {
                       "string": "64-Step Anti-Grief"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_finality_ledger"
+                    },
+                    "val": {
+                      "u32": 30
                     }
                   },
                   {

@@ -968,3 +968,394 @@ fn test_22_beacon_getter_rejects_unsolved_and_works_for_mode_a() {
         rec.beacon_randomness
     );
 }
+
+// ============================================================================
+// CHRONOVDF v3.0 TESTS — 16-ARY BISECTION, BOND ESCALATION & BATCH CLEARING DEX
+// ============================================================================
+
+#[test]
+fn test_24_v3_k16_bisection_slashes_forged_step_in_256_chain_in_only_2_rounds() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    let sac = StellarAssetClient::new(&h.env, &h.token_id);
+    sac.mint(&h.solver, &500_000_000);
+    sac.mint(&challenger, &500_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"K16Slash256"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "v3.0 16-ary 256-Step Proof"),
+        &seed,
+        &256,
+        &20,
+        &10_000_000,
+        &20_000_000,
+    );
+
+    // Honest chain of 256 steps
+    let honest = compute_minroot_chain(&h.env, &seed, 0, 256);
+    // Forged chain: solver corrupts step 173 and propagates bogus states afterward
+    let mut forged = soroban_sdk::Vec::new(&h.env);
+    let mut cur = seed.clone();
+    for step in 1..=256u32 {
+        let mut y = honest.get(step - 1).unwrap();
+        if step == 173 {
+            let mut arr = y.to_array();
+            arr[31] ^= 0x01;
+            y = BytesN::from_array(&h.env, &arr);
+        } else if step > 173 {
+            let tmp = compute_minroot_chain(&h.env, &cur, step - 1, 1);
+            y = tmp.get(0).unwrap();
+        }
+        cur = y.clone();
+        forged.push_back(y);
+    }
+
+    h.client.submit_optimistic_claim(&h.solver, &rid, &forged.get(255).unwrap());
+    let mut d = h.client.open_bisection_dispute(&challenger, &rid);
+
+    let mut rounds = 0u32;
+    while d.turn != BisectionTurn::ReadyForSingleStepProof {
+        let span = d.hi - d.lo;
+        let k = if span < 16 { span } else { 16 };
+        let mut cps = soroban_sdk::Vec::new(&h.env);
+        let mut chosen_slot = k - 1;
+        let mut found = false;
+        for j in 1..k {
+            let idx = d.lo + ((span as u64 * j as u64) / (k as u64)) as u32;
+            let f_pt = forged.get(idx - 1).unwrap();
+            let h_pt = honest.get(idx - 1).unwrap();
+            cps.push_back(f_pt.clone());
+            if !found && f_pt != h_pt {
+                chosen_slot = j - 1;
+                found = true;
+            }
+        }
+        h.client.bisect_propose_k16(&h.solver, &rid, &cps);
+        d = h.client.bisect_pick_k16_slot(&challenger, &rid, &chosen_slot);
+        rounds += 1;
+    }
+
+    // 16^2 = 256 -> caught in EXACTLY 2 rounds (vs 8 binary rounds = 4x faster!)
+    assert_eq!(rounds, 2);
+    assert_eq!(d.hi, 173);
+    assert_eq!(d.lo, 172);
+
+    let res = h.client.resolve_single_step_proof(&rid);
+    assert!(res.solver_slashed);
+    assert!(!res.single_step_valid);
+    assert_eq!(res.single_step_index, 173);
+    assert_eq!(res.bisection_rounds, 2);
+    assert_eq!(h.client.get_stats().k16_bisection_turns, 2);
+    assert!(h.client.audit_solvency(&h.token_id).is_solvent);
+}
+
+#[test]
+fn test_25_v3_exponential_bond_escalation_and_hard_finality_cap_defeat_griefing() {
+    let h = setup();
+    let griefer1 = Address::generate(&h.env);
+    let griefer2 = Address::generate(&h.env);
+    let griefer3 = Address::generate(&h.env);
+    let sac = StellarAssetClient::new(&h.env, &h.token_id);
+    sac.mint(&h.solver, &500_000_000);
+    sac.mint(&griefer1, &500_000_000);
+    sac.mint(&griefer2, &500_000_000);
+    sac.mint(&griefer3, &500_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"AntiGriefCap"));
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 16);
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Anti-Grief Cap"),
+        &seed,
+        &16,
+        &10, // challenge window = 10 -> max_finality_ledger = claim + 30!
+        &10_000_000,
+        &10_000_000, // base bond = 1 XLM
+    );
+
+    let r0 = h.client.submit_optimistic_claim(&h.solver, &rid, &chain.get(15).unwrap());
+    assert_eq!(r0.max_finality_ledger, r0.claim_ledger + 30);
+    assert_eq!(h.client.required_challenger_bond(&rid), 10_000_000); // 1x
+
+    // Dispute #1: Griefer1 pays 1x bond (10M), loses via 1-round 16-ary bisection!
+    h.client.open_bisection_dispute(&griefer1, &rid);
+    let mut cps = soroban_sdk::Vec::new(&h.env);
+    for j in 1..16u32 {
+        cps.push_back(chain.get(j - 1).unwrap());
+    }
+    h.client.bisect_propose_k16(&h.solver, &rid, &cps);
+    h.client.bisect_pick_k16_slot(&griefer1, &rid, &0);
+    let res1 = h.client.resolve_single_step_proof(&rid);
+    assert!(!res1.solver_slashed);
+    assert_eq!(res1.payout_stroops, 10_000_000);
+
+    // Next challenger MUST post 2x bond (20M)!
+    assert_eq!(h.client.required_challenger_bond(&rid), 20_000_000);
+
+    // Dispute #2: Griefer2 pays 2x bond (20M), stalls past turn_deadline -> slashed 20M!
+    h.client.open_bisection_dispute(&griefer2, &rid);
+    h.client.bisect_propose_k16(&h.solver, &rid, &cps);
+    h.env.ledger().with_mut(|li| li.sequence_number += 31); // past max_finality_ledger!
+    let res2 = h.client.claim_bisection_timeout(&rid);
+    assert!(!res2.solver_slashed);
+    assert_eq!(res2.payout_stroops, 20_000_000);
+
+    // Next bond is 4x (40M), AND because we passed max_finality_ledger, Griefer3 CANNOT open Dispute #3!
+    assert_eq!(h.client.required_challenger_bond(&rid), 40_000_000);
+    assert_eq!(
+        h.client.try_open_bisection_dispute(&griefer3, &rid),
+        Err(Ok(VdfError::ChallengeWindowExpired))
+    );
+
+    // Solver finalizes cleanly — ZERO infinite serial griefing possible!
+    let fin = h.client.finalize_optimistic_vdf(&rid);
+    assert_eq!(fin.status, OptimisticStatus::Finalized);
+    assert!(h.client.audit_solvency(&h.token_id).is_solvent);
+}
+
+#[test]
+fn test_26_v3_attack_invalid_k16_checkpoints_and_slot_rejected() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    let sac = StellarAssetClient::new(&h.env, &h.token_id);
+    sac.mint(&h.solver, &200_000_000);
+    sac.mint(&challenger, &200_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"BadK16"));
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 32);
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Bad K16"),
+        &seed,
+        &32,
+        &10,
+        &10_000_000,
+        &10_000_000,
+    );
+    h.client.submit_optimistic_claim(&h.solver, &rid, &chain.get(31).unwrap());
+    h.client.open_bisection_dispute(&challenger, &rid);
+
+    // Wrong checkpoint count (needs 15, send 3)
+    let mut bad_cps = soroban_sdk::Vec::new(&h.env);
+    bad_cps.push_back(chain.get(0).unwrap());
+    bad_cps.push_back(chain.get(1).unwrap());
+    bad_cps.push_back(chain.get(2).unwrap());
+    assert_eq!(
+        h.client.try_bisect_propose_k16(&h.solver, &rid, &bad_cps),
+        Err(Ok(VdfError::InvalidKaryCheckpoints))
+    );
+
+    // Valid 15 checkpoints, then out-of-bounds slot_idx = 16 rejected!
+    let mut good_cps = soroban_sdk::Vec::new(&h.env);
+    for j in 1..16u32 {
+        good_cps.push_back(chain.get((j * 2) - 1).unwrap());
+    }
+    h.client.bisect_propose_k16(&h.solver, &rid, &good_cps);
+    assert_eq!(
+        h.client.try_bisect_pick_k16_slot(&challenger, &rid, &16),
+        Err(Ok(VdfError::InvalidKarySlot))
+    );
+}
+
+#[test]
+fn test_27_v3_vdf_shielded_uniform_price_batch_dex_clears_mev_free() {
+    let h = setup();
+    StellarAssetClient::new(&h.env, &h.token_id).mint(&h.solver, &200_000_000);
+    let buyer1 = Address::generate(&h.env);
+    let buyer2 = Address::generate(&h.env);
+    let seller1 = Address::generate(&h.env);
+    let seller2 = Address::generate(&h.env);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"BatchDexV3"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "DEX Batch VDF"),
+        &seed,
+        &16,
+        &4,
+        &10_000_000,
+        &10_000_000,
+    );
+
+    let dex_id = h.client.create_batch_dex(
+        &h.creator,
+        &String::from_str(&h.env, "XLM/USDC MEV-Free Batch"),
+        &rid,
+        &true,
+    );
+
+    let s1 = BytesN::from_array(&h.env, &[1u8; 32]);
+    let s2 = BytesN::from_array(&h.env, &[2u8; 32]);
+    let s3 = BytesN::from_array(&h.env, &[3u8; 32]);
+    let s4 = BytesN::from_array(&h.env, &[4u8; 32]);
+
+    // Sealed commits BEFORE VDF solves:
+    // Buyer1: Buy 100 @ <= 120; Buyer2: Buy 80 @ <= 105
+    // Seller1: Sell 90 @ >= 100; Seller2: Sell 70 @ >= 110
+    // At price 105: Buy vol = 180, Sell vol = 90 -> matched = 90
+    // At price 110: Buy vol = 100, Sell vol = 160 -> matched = 100 (MAX MATCHED VOLUME!)
+    let c0 = h.client.preview_dex_commit(&dex_id, &buyer1, &true, &120, &100, &s1);
+    let c1 = h.client.preview_dex_commit(&dex_id, &buyer2, &true, &105, &80, &s2);
+    let c2 = h.client.preview_dex_commit(&dex_id, &seller1, &false, &100, &90, &s3);
+    let c3 = h.client.preview_dex_commit(&dex_id, &seller2, &false, &110, &70, &s4);
+
+    assert_eq!(h.client.commit_dex_order(&buyer1, &dex_id, &c0), 0);
+    assert_eq!(h.client.commit_dex_order(&buyer2, &dex_id, &c1), 1);
+    assert_eq!(h.client.commit_dex_order(&seller1, &dex_id, &c2), 2);
+    assert_eq!(h.client.commit_dex_order(&seller2, &dex_id, &c3), 3);
+
+    // Reveal before VDF finalizes -> BLOCKED!
+    assert_eq!(
+        h.client.try_reveal_dex_order(&buyer1, &dex_id, &0, &true, &120, &100, &s1),
+        Err(Ok(VdfError::BatchDexVdfNotReady))
+    );
+
+    // Finalize VDF
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 16);
+    h.client.submit_optimistic_claim(&h.solver, &rid, &chain.get(15).unwrap());
+    h.env.ledger().with_mut(|li| li.sequence_number += 5);
+    h.client.finalize_optimistic_vdf(&rid);
+
+    // Late MEV front-runner commit AFTER VDF finalizes -> BLOCKED!
+    let mev_bot = Address::generate(&h.env);
+    assert_eq!(
+        h.client.try_commit_dex_order(&mev_bot, &dex_id, &c0),
+        Err(Ok(VdfError::BatchDexCommitsClosed))
+    );
+
+    // Reveal with wrong salt -> BLOCKED!
+    assert_eq!(
+        h.client.try_reveal_dex_order(&buyer1, &dex_id, &0, &true, &120, &100, &s2),
+        Err(Ok(VdfError::BatchDexInvalidReveal))
+    );
+
+    // Reveal all 4 orders cleanly
+    h.client.reveal_dex_order(&buyer1, &dex_id, &0, &true, &120, &100, &s1);
+    h.client.reveal_dex_order(&buyer2, &dex_id, &1, &true, &105, &80, &s2);
+    h.client.reveal_dex_order(&seller1, &dex_id, &2, &false, &100, &90, &s3);
+    h.client.reveal_dex_order(&seller2, &dex_id, &3, &false, &110, &70, &s4);
+
+    // Clear batch at Uniform Clearing Price (both 110 & 120 yield max matched volume = 100; VDF randomness breaks the tie!)
+    let cleared = h.client.clear_batch_dex(&dex_id);
+    assert!(cleared.cleared);
+    assert!(cleared.clearing_price == 110 || cleared.clearing_price == 120);
+    assert_eq!(cleared.total_matched_volume, 100);
+    assert_eq!(cleared.filled_orders_count, 3); // buyer1 + seller1 + seller2
+    assert_eq!(h.client.get_stats().batch_dex_count, 1);
+
+    // Double clear rejected!
+    assert_eq!(
+        h.client.try_clear_batch_dex(&dex_id),
+        Err(Ok(VdfError::BatchDexAlreadyCleared))
+    );
+}
+
+#[test]
+fn test_28_v3_attack_create_batch_dex_after_vdf_already_solved_rejected() {
+    let h = setup();
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"SolvedDex"));
+    let cid = h.client.create_challenge(
+        &h.creator,
+        &h.token_id,
+        &ChallengeKind::RandomnessBeacon,
+        &String::from_str(&h.env, "Already Solved"),
+        &h.beneficiary,
+        &seed,
+        &4,
+        &Bytes::new(&h.env),
+        &10_000_000,
+        &0,
+    );
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 4);
+    h.client.verify_vdf_chunk(&cid, &h.solver, &chain);
+    assert_eq!(
+        h.client.try_create_batch_dex(
+            &h.creator,
+            &String::from_str(&h.env, "Late DEX"),
+            &cid,
+            &false,
+        ),
+        Err(Ok(VdfError::BatchDexCommitsClosed))
+    );
+}
+
+#[test]
+fn test_29_v3_attack_zero_price_or_amount_dex_reveal_rejected() {
+    let h = setup();
+    let trader = Address::generate(&h.env);
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"ZeroOrder"));
+    let cid = h.client.create_challenge(
+        &h.creator,
+        &h.token_id,
+        &ChallengeKind::RandomnessBeacon,
+        &String::from_str(&h.env, "ZeroOrder VDF"),
+        &h.beneficiary,
+        &seed,
+        &4,
+        &Bytes::new(&h.env),
+        &10_000_000,
+        &0,
+    );
+    let dex_id = h
+        .client
+        .create_batch_dex(&h.creator, &String::from_str(&h.env, "ZeroCheck"), &cid, &false);
+    let salt = BytesN::from_array(&h.env, &[9u8; 32]);
+    let c = h.client.preview_dex_commit(&dex_id, &trader, &true, &0, &100, &salt);
+    h.client.commit_dex_order(&trader, &dex_id, &c);
+
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 4);
+    h.client.verify_vdf_chunk(&cid, &h.solver, &chain);
+
+    assert_eq!(
+        h.client.try_reveal_dex_order(&trader, &dex_id, &0, &true, &0, &100, &salt),
+        Err(Ok(VdfError::BatchDexInvalidOrder))
+    );
+    assert_eq!(
+        h.client.try_reveal_dex_order(&trader, &dex_id, &0, &true, &100, &0, &salt),
+        Err(Ok(VdfError::BatchDexInvalidOrder))
+    );
+}
+
+#[test]
+fn test_30_v3_k16_bisection_handles_small_span_and_exact_solvency() {
+    let h = setup();
+    let challenger = Address::generate(&h.env);
+    let sac = StellarAssetClient::new(&h.env, &h.token_id);
+    sac.mint(&h.solver, &200_000_000);
+    sac.mint(&challenger, &200_000_000);
+
+    // Span = 7 (< 16) -> k = 7 -> 6 checkpoints -> resolves to single step in 1 turn!
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"SmallK7"));
+    let chain = compute_minroot_chain(&h.env, &seed, 0, 7);
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Small K7"),
+        &seed,
+        &7,
+        &10,
+        &10_000_000,
+        &10_000_000,
+    );
+    h.client.submit_optimistic_claim(&h.solver, &rid, &chain.get(6).unwrap());
+    h.client.open_bisection_dispute(&challenger, &rid);
+
+    let mut cps = soroban_sdk::Vec::new(&h.env);
+    for j in 1..7u32 {
+        cps.push_back(chain.get(j - 1).unwrap());
+    }
+    h.client.bisect_propose_k16(&h.solver, &rid, &cps);
+    let d = h.client.bisect_pick_k16_slot(&challenger, &rid, &6);
+    assert_eq!(d.turn, BisectionTurn::ReadyForSingleStepProof);
+    assert_eq!(d.lo, 6);
+    assert_eq!(d.hi, 7);
+    let res = h.client.resolve_single_step_proof(&rid);
+    assert!(!res.solver_slashed);
+    assert!(res.single_step_valid);
+    assert!(h.client.audit_solvency(&h.token_id).is_solvent);
+}

@@ -358,7 +358,7 @@
                       "symbol": "challenge_deadline"
                     },
                     "val": {
-                      "u32": 36
+                      "u32": 15
                     }
                   },
                   {
@@ -395,6 +395,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "disputes_survived"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "finalized_ledger"
                     },
                     "val": {
@@ -415,6 +423,14 @@
                     },
                     "val": {
                       "string": "Timeout Challenger"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_finality_ledger"
+                    },
+                    "val": {
+                      "u32": 15
                     }
                   },
                   {

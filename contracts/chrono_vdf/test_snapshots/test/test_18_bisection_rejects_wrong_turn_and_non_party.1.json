@@ -360,6 +360,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "k_ary_indices"
+                    },
+                    "val": {
+                      "vec": []
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "k_ary_points"
+                    },
+                    "val": {
+                      "vec": []
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "lo"
                     },
                     "val": {
@@ -500,6 +516,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "disputes_survived"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "finalized_ledger"
                     },
                     "val": {
@@ -520,6 +544,14 @@
                     },
                     "val": {
                       "string": "Turn Guard"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_finality_ledger"
+                    },
+                    "val": {
+                      "u32": 15
                     }
                   },
                   {

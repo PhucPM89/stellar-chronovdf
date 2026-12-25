@@ -1,29 +1,29 @@
-# ChronoVDF v2.0 — Optimistic O(log T) Bisection & Native BN254 Fr MinRoot VDF on Stellar Protocol 30
+# ChronoVDF v3.0 — 16-ary Anti-Griefing Optimistic Bisection, 100,000-Step Real MinRoot VDF & MEV-Shielded Uniform-Price Batch Clearing DEX on Stellar Protocol 30
 
 **Live Production App:** https://stellar-chronovdf.vercel.app  
 **Demo Video:** https://youtu.be/Hhd8WB08srY  
 **GitHub Repository:** https://github.com/PhucPM89/stellar-chronovdf  
-**Live Protocol 30 Contract:** `CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3` (`34,456 B` optimized WASM · `22` entrypoints · `0` stroops solvency drift)
+**Live Protocol 30 Contract:** `CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH` (`46,686 B` optimized WASM · `31` entrypoints · `0` stroops solvency drift)
 
 ## Problem Statement
-Public smart-contract blockchains cannot measure wall-clock elapsed time or generate unbiasable randomness without trusting off-chain VRF oracles or threshold MPC committees. Naive on-chain VDF verifiers also hit Soroban CPU budgets beyond a few hundred steps.
+Public blockchains cannot prove physical wall-clock elapsed time or generate unbiasable randomness without trusting VRF oracles or MPC committees. Naive optimistic VDFs also suffer from two fatal game-theoretic attacks: Sybil self-challenges stealing premature finality AND infinite serial delay-griefing stalling finality forever — while slow binary bisection needs 20 rounds for 1,000,000 steps.
 
-## Architecture & First-Principles Breakthrough (ChronoVDF v2.0)
-ChronoVDF v2.0 exploits Stellar's native **Protocol 25 BN254 scalar field (`Fr`)** host functions (`r ≡ 2 (mod 5)`, **127×** native verification asymmetry via `bn254.fr_pow(y, 5)`), unified across three production modes:
-
-1. **Mode A — Direct MinRoot VDF:** Instant 1-TX unbiasable randomness beacons and Zero-Committee Time-Lock Capsules (`K = SHA-256(final_y)`).
-2. **Mode B — Optimistic `O(log T)` Interactive Bisection VDF (Up to `1,000,000` Steps in `O(1)` Gas + Sybil Self-Challenge Defense):** Bonded solvers finalize deep real wall-clock VDF chains (`25,000..1,000,000` sequential steps) in a single `O(1)` Soroban TX. Any watchtower can dispute a forged output via `ceil(log2 T)` binary-search turns ending in **one single native `bn254.fr_pow`** slash. Self-challenges (`challenger == solver`) are blocked, and surviving a dispute resets a fresh challenge window so a Sybil sockpuppet can NEVER steal premature finality from honest watchtowers.
-3. **Mode C — `IChronoBeacon` Cross-Contract Oracle & MEV-Proof Fair Auction:** Any Soroban DeFi protocol reads `get_beacon_randomness(round_id, is_optimistic)`. Includes a live commit-reveal Fair Auction rejecting late bids once VDF output exists.
+## Architecture & First-Principles Breakthroughs (ChronoVDF v3.0)
+1. **`16-ary` (`k = 16`) Multi-Branch Interactive Bisection (`bisect_propose_k16`, `bisect_pick_k16_slot`):** Exploits Stellar's native **Protocol 25 BN254 `Fr` (`r ≡ 2 mod 5`, 127× asymmetry)** to post 15 interior checkpoints per TX, collapsing a **1,000,000-step dispute from 20 binary rounds down to ONLY 5 rounds (~25 seconds)** — ending in ONE native `bn254.fr_pow` check!
+2. **Dual Mathematical Defense Against BOTH Sybil Early-Finality & Infinite Serial Delay-Griefing:**
+   - Self-challenges (`challenger == solver`) are blocked and winning a dispute never shortens `challenge_deadline`.
+   - **Exponential Bond Escalation (`required_bond * 2^disputes_survived`)** + **Hard Finality Cap (`max_finality_ledger = claim_ledger + 3 × window`)** make repeated delay-griefing exponentially unprofitable and mathematically impossible past the finality bound!
+3. **Mode D — VDF-Shielded Uniform-Price Batch Clearing DEX (`create_batch_dex`, `commit_dex_order`, `reveal_dex_order`, `clear_batch_dex`):** Traders commit hidden Buy/Sell limit orders BEFORE VDF solves (zero front-running/sandwiching), reveal AFTER VDF finalizes, and clear at ONE deterministic Uniform Clearing Price with unbiasable VDF tie-breaking and zero centralized sequencer!
 
 ## Verified Live Protocol 30 Testnet Proofs
-- **25,000-Step Real Sequential VDF Finalized in 1 `O(1)` TX (Ledger `#6432802`):** `https://stellar.expert/explorer/testnet/tx/c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957`
-- **Live 4-Round `O(log T)` Bisection Fraud-Proof 100% Bond Slash (Ledger `#6432814`):** `https://stellar.expert/explorer/testnet/tx/6a06d13863f17d56c4269c051d169fd64d1bbd0882bd98cea61550d0f957c6e2`
-- **Live MEV-Proof Fair Auction Settled via `IChronoBeacon` (Ledger `#6432820`):** `https://stellar.expert/explorer/testnet/tx/0a14c292171d0ed2fd9c6e3c7dad54d14d54fd64b102fc9910023e1b9339dca4`
-- **Genesis Beacon #1 (50 Steps in 1 TX, Ledger `#6432790`):** `https://stellar.expert/explorer/testnet/tx/e1d77484b869c09f9cdda2af63efe7dc688df11ef24e01d0db2f6db23ff8f0b4`
-- **Time-Lock Capsule #2 Decrypted On-Chain (60 Steps, Ledger `#6432793`):** `https://stellar.expert/explorer/testnet/tx/368eaac20198ba2cc3d477831cb76d44b38343a3db703093593f9760b0a1de7a`
+- **v3.0 100,000-Step Real Sequential VDF (18.21s Wall-Clock) Finalized in 1 `O(1)` TX (Ledger `#6433447`):** `https://stellar.expert/explorer/testnet/tx/a91fcd59e792d72ad22b86f3833e8171c17bbdbf3553345a84a7fe54251c0744`
+- **v3.0 LIVE `16-ary` (`k = 16`) 2-Round Fraud-Proof 100% Bond Slash (Step `#173/256`, Ledger `#6433455`):** `https://stellar.expert/explorer/testnet/tx/30d30c5ed42d368865a9759e17aeb10d5e01f82bca8c5e3170535c7ef9dd80aa`
+- **v3.0 LIVE Uniform-Price Batch Clearing DEX Settled (100 Matched Vol, 0 MEV, Ledger `#6433471`):** `https://stellar.expert/explorer/testnet/tx/a841d161d48167fad5003dd3b74654e31b061033147edc455795d3dc884dd5ac`
+- **Live MEV-Proof Fair Auction Settled via `IChronoBeacon` (Ledger `#6433461`):** `https://stellar.expert/explorer/testnet/tx/b33c3ae37147098fa9067d43397ec70c718ad0bcfad540d3652771bc941b646e`
+- **Genesis Beacon #1 (50 Steps in 1 TX, Ledger `#6433433`):** `https://stellar.expert/explorer/testnet/tx/75576ca17aeaf40ac81c2675f41b9b5ba5ce3206a0eace165265eb516cedb458`
 
 ## Verification Suite
-- `cargo test --workspace` -> **23/23 PASS** (`0` warnings, including 1,024-step bisection slash, Sybil self-challenge premature-finality defense, timeouts, and MEV auction guards)
-- `cd scripts && npm install && cd .. && node scripts/verify-live.mjs` -> **100% PASS** (`25,130` steps settled, `0` stroops solvency drift)
+- `cargo test --workspace` -> **30/30 PASS** (`0` warnings, including 2-round `16-ary` slash, `2^k` bond escalation & hard finality cap, and VDF-shielded Uniform-Price Batch DEX)
+- `cd scripts && npm install && cd .. && node scripts/verify-live.mjs` -> **100% PASS** (`100,146` real steps settled, `0` stroops solvency drift)
 - `node scripts/chrono-solver.mjs --once` -> Autonomous zero-key watchtower recomputation verified
-- Live Web App (`https://stellar-chronovdf.vercel.app`) -> Browser MinRoot Prover, `O(log T)` Bisection Arena, Live Mainnet Entropy Clock, **9/9 Live On-Chain Attack Lab**, and Solvency Auditor
+- Live Web App (`https://stellar-chronovdf.vercel.app`) -> Browser MinRoot Prover, `16-ary` Bisection Arena, Live Mainnet Entropy Clock, **Live On-Chain Attack Lab**, and Solvency Auditor

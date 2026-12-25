@@ -1,6 +1,6 @@
-# ChronoVDF v2.0 — Engineering & Verification Guide
+# ChronoVDF v3.0 — Engineering & Verification Guide
 
-This repository contains **ChronoVDF v2.0**, a Stellar Protocol 30 (Soroban SDK `30.1.0`) native BN254 `Fr` MinRoot Verifiable Delay Function protocol with three on-chain verification modes:
+This repository contains **ChronoVDF v3.0**, a Stellar Protocol 30 (Soroban SDK `30.1.0`) native BN254 `Fr` MinRoot Verifiable Delay Function protocol with three on-chain verification modes:
 - **Mode A (Direct MinRoot VDF):** 1–100,000 sequential 5th-root steps verified directly via Protocol 25 `env.crypto().bn254().fr_pow(y, 5) == x + i`.
 - **Mode B (Optimistic `O(log T)` Bisection VDF):** Up to `1,000,000` sequential steps settled in `O(1)` gas when unchallenged, or resolved via an interactive binary-search fraud proof reducing any dispute to a **single** on-chain `bn254.fr_pow` check that slashes 100% of the cheater's bond.
 - **Mode C (MEV-Proof Fair Auction & `IChronoBeacon`):** Cross-contract randomness consumer interface (`get_beacon_randomness`) and commit-reveal fair auction that rejects late commitments once VDF output exists.
@@ -16,7 +16,7 @@ This repository contains **ChronoVDF v2.0**, a Stellar Protocol 30 (Soroban SDK 
 
 ## Quick Verification Commands
 
-### 1. Run all 23 Rust contract & adversarial tests
+### 1. Run all 30 Rust contract & adversarial tests
 ```bash
 cargo test --workspace
 ```

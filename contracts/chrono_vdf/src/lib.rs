@@ -64,6 +64,15 @@ pub enum VdfError {
     DuplicateBidder = 32,
     BeaconNotReady = 33,
     SelfChallengeForbidden = 34,
+    InvalidKaryCheckpoints = 35,
+    InvalidKarySlot = 36,
+    BatchDexNotFound = 37,
+    BatchDexAlreadyCleared = 38,
+    BatchDexCommitsClosed = 39,
+    BatchDexVdfNotReady = 40,
+    BatchDexOrderNotFound = 41,
+    BatchDexInvalidReveal = 42,
+    BatchDexInvalidOrder = 43,
 }
 
 #[contracttype]
@@ -166,13 +175,15 @@ pub struct OptimisticVdfRound {
     pub claimed_final_y: BytesN<32>,
     pub claim_ledger: u32,
     pub challenge_deadline: u32,
+    pub max_finality_ledger: u32,
+    pub disputes_survived: u32,
     pub finalized_ledger: u32,
     pub beacon_randomness: BytesN<32>,
     pub slash_count: u32,
 }
 
-/// Interactive binary bisection state narrowing `[lo, hi]` from `T` steps down to `hi - lo == 1`
-/// in `ceil(log2(T))` lightweight O(1) turns, ending in ONE native `bn254.fr_pow(hi_x, 5)` check.
+/// Interactive binary OR 16-ary (`k = 16`) bisection state narrowing `[lo, hi]` from `T` steps down
+/// to `hi - lo == 1` in `ceil(log16(T))` turns (5 rounds for 1,000,000 steps!), ending in ONE native `bn254.fr_pow`.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BisectionDispute {
@@ -186,6 +197,8 @@ pub struct BisectionDispute {
     pub hi_x: BytesN<32>,
     pub pending_mid: u32,
     pub pending_mid_x: BytesN<32>,
+    pub k_ary_indices: Vec<u32>,
+    pub k_ary_points: Vec<BytesN<32>>,
     pub turn: BisectionTurn,
     pub turn_deadline: u32,
     pub bisection_steps_taken: u32,
@@ -223,6 +236,33 @@ pub struct FairAuction {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchDexOrder {
+    pub trader: Address,
+    pub commitment: BytesN<32>,
+    pub revealed: bool,
+    pub is_buy: bool,
+    pub limit_price: i128,
+    pub amount: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchDex {
+    pub id: u64,
+    pub label: String,
+    pub creator: Address,
+    pub vdf_round_id: u64,
+    pub is_optimistic_vdf: bool,
+    pub orders: Vec<BatchDexOrder>,
+    pub cleared: bool,
+    pub clearing_price: i128,
+    pub total_matched_volume: i128,
+    pub filled_orders_count: u32,
+    pub tie_break_randomness: BytesN<32>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GlobalStats {
     pub challenge_count: u64,
     pub solved_count: u64,
@@ -233,6 +273,8 @@ pub struct GlobalStats {
     pub optimistic_finalized_count: u64,
     pub fraud_slash_count: u64,
     pub fair_auction_count: u64,
+    pub batch_dex_count: u64,
+    pub k16_bisection_turns: u64,
     pub ledger_sequence: u32,
 }
 
@@ -265,6 +307,10 @@ enum DataKey {
     FraudSlashCount,
     NextAuctionId,
     FairAuction(u64),
+    // v3.0 keys
+    NextBatchDexId,
+    BatchDex(u64),
+    K16BisectionTurns,
 }
 
 #[contractevent(topics = ["chronovdf", "solved"])]
@@ -593,6 +639,8 @@ impl ChronoVdfContract {
             claimed_final_y: BytesN::from_array(&env, &[0u8; 32]),
             claim_ledger: 0,
             challenge_deadline: 0,
+            max_finality_ledger: 0,
+            disputes_survived: 0,
             finalized_ledger: 0,
             beacon_randomness: BytesN::from_array(&env, &[0u8; 32]),
             slash_count: 0,
@@ -626,6 +674,10 @@ impl ChronoVdfContract {
         Self::add_accounted(&env, &r.token, r.required_bond)?;
 
         let now = env.ledger().sequence();
+        let max_span = r
+            .challenge_window_ledgers
+            .checked_mul(3)
+            .ok_or(VdfError::Overflow)?;
         r.status = OptimisticStatus::Claimed;
         r.solver = solver;
         r.claimed_final_y = claimed_final_y;
@@ -633,8 +685,17 @@ impl ChronoVdfContract {
         r.challenge_deadline = now
             .checked_add(r.challenge_window_ledgers)
             .ok_or(VdfError::Overflow)?;
+        r.max_finality_ledger = now.checked_add(max_span).ok_or(VdfError::Overflow)?;
+        r.disputes_survived = 0;
         Self::save_optimistic_round(&env, &r);
         Ok(r)
+    }
+
+    /// ChronoVDF v3.0 — Exponential Anti-Griefing Challenger Bond (`required_bond * 2^min(disputes_survived, 6)`).
+    /// Makes repeated Sybil delay-griefing exponentially unprofitable while hard-capping finality at `max_finality_ledger`.
+    pub fn required_challenger_bond(env: Env, round_id: u64) -> Result<i128, VdfError> {
+        let r = Self::load_optimistic_round(&env, round_id)?;
+        Self::calc_escalated_bond(r.required_bond, r.disputes_survived)
     }
 
     /// Permissionless O(1) Finalization once the challenge window passes with zero active disputes.
@@ -661,8 +722,8 @@ impl ChronoVdfContract {
     }
 
     /// Permissionless Watchtower Dispute Entry: if a Solver submitted a forged `claimed_final_y`
-    /// on a 50,000+ step chain, ANY challenger stakes `required_bond` before `challenge_deadline`
-    /// to launch an interactive `O(log2 T)` binary bisection game over `[0, target_steps]`.
+    /// on a 100,000+ step chain, ANY challenger stakes `required_challenger_bond` before `challenge_deadline`
+    /// (and strictly before `max_finality_ledger` hard cap) to launch `O(log16 T)` or `O(log2 T)` bisection.
     pub fn open_bisection_dispute(
         env: Env,
         challenger: Address,
@@ -678,16 +739,19 @@ impl ChronoVdfContract {
         if challenger == r.solver {
             return Err(VdfError::SelfChallengeForbidden);
         }
-        if env.ledger().sequence() >= r.challenge_deadline {
+        let now = env.ledger().sequence();
+        if now >= r.challenge_deadline || now >= r.max_finality_ledger {
             return Err(VdfError::ChallengeWindowExpired);
         }
+
+        let escalated_bond = Self::calc_escalated_bond(r.required_bond, r.disputes_survived)?;
 
         token::Client::new(&env, &r.token).transfer(
             &challenger,
             &env.current_contract_address(),
-            &r.required_bond,
+            &escalated_bond,
         );
-        Self::add_accounted(&env, &r.token, r.required_bond)?;
+        Self::add_accounted(&env, &r.token, escalated_bond)?;
 
         r.status = OptimisticStatus::Disputed;
         Self::save_optimistic_round(&env, &r);
@@ -702,23 +766,145 @@ impl ChronoVdfContract {
             round_id,
             solver: r.solver,
             challenger,
-            challenger_bond: r.required_bond,
+            challenger_bond: escalated_bond,
             lo: 0,
             hi: r.target_steps,
             lo_x: r.seed_x0,
             hi_x: r.claimed_final_y,
             pending_mid: 0,
             pending_mid_x: BytesN::from_array(&env, &[0u8; 32]),
+            k_ary_indices: Vec::new(&env),
+            k_ary_points: Vec::new(&env),
             turn,
-            turn_deadline: env
-                .ledger()
-                .sequence()
+            turn_deadline: now
                 .checked_add(BISECTION_TURN_LEDGERS)
                 .ok_or(VdfError::Overflow)?,
             bisection_steps_taken: 0,
         };
         Self::save_dispute(&env, &dispute);
         Ok(dispute)
+    }
+
+    /// ChronoVDF v3.0 — 16-ARY (`k = 16`) MULTI-BRANCH BISECTION SOLVER TURN:
+    /// Submits `K - 1` interior canonical BN254 Fr checkpoints (`K = min(16, hi - lo)`) in ONE Soroban TX,
+    /// collapsing a 1,000,000-step dispute from 20 binary rounds down to just 5 rounds (~25 seconds)!
+    pub fn bisect_propose_k16(
+        env: Env,
+        solver: Address,
+        round_id: u64,
+        checkpoints: Vec<BytesN<32>>,
+    ) -> Result<BisectionDispute, VdfError> {
+        solver.require_auth();
+        Self::bump_instance(&env);
+
+        let mut d = Self::load_dispute(&env, round_id)?;
+        if d.solver != solver {
+            return Err(VdfError::NotDisputeParty);
+        }
+        if d.turn != BisectionTurn::SolverTurn {
+            return Err(VdfError::NotYourTurn);
+        }
+        let span = d.hi.saturating_sub(d.lo);
+        if span <= 1 {
+            return Err(VdfError::BisectionAlreadySingleStep);
+        }
+        let k = if span < 16 { span } else { 16 };
+        if checkpoints.len() != k - 1 {
+            return Err(VdfError::InvalidKaryCheckpoints);
+        }
+
+        let mut indices = Vec::new(&env);
+        for j in 1..k {
+            let pt = checkpoints
+                .get(j - 1)
+                .ok_or(VdfError::InvalidKaryCheckpoints)?;
+            Self::assert_canonical_fr(&pt)?;
+            let offset = ((span as u64 * j as u64) / (k as u64)) as u32;
+            indices.push_back(d.lo + offset);
+        }
+
+        d.k_ary_indices = indices;
+        d.k_ary_points = checkpoints;
+        d.turn = BisectionTurn::ChallengerTurn;
+        d.turn_deadline = env
+            .ledger()
+            .sequence()
+            .checked_add(BISECTION_TURN_LEDGERS)
+            .ok_or(VdfError::Overflow)?;
+        Self::save_dispute(&env, &d);
+        Ok(d)
+    }
+
+    /// ChronoVDF v3.0 — 16-ARY (`k = 16`) CHALLENGER SLOT SELECTION:
+    /// Picks the exact sub-interval `slot_idx ∈ [0, K-1]` containing the forged VDF step,
+    /// shrinking `[lo, hi]` by up to 16x in a single turn!
+    pub fn bisect_pick_k16_slot(
+        env: Env,
+        challenger: Address,
+        round_id: u64,
+        slot_idx: u32,
+    ) -> Result<BisectionDispute, VdfError> {
+        challenger.require_auth();
+        Self::bump_instance(&env);
+
+        let mut d = Self::load_dispute(&env, round_id)?;
+        if d.challenger != challenger {
+            return Err(VdfError::NotDisputeParty);
+        }
+        if d.turn != BisectionTurn::ChallengerTurn {
+            return Err(VdfError::NotYourTurn);
+        }
+        let m = d.k_ary_points.len();
+        if m == 0 || m != d.k_ary_indices.len() {
+            return Err(VdfError::InvalidKaryCheckpoints);
+        }
+        let k = m + 1;
+        if slot_idx >= k {
+            return Err(VdfError::InvalidKarySlot);
+        }
+
+        if slot_idx == 0 {
+            d.hi = d.k_ary_indices.get(0).unwrap();
+            d.hi_x = d.k_ary_points.get(0).unwrap();
+        } else if slot_idx == k - 1 {
+            d.lo = d.k_ary_indices.get(m - 1).unwrap();
+            d.lo_x = d.k_ary_points.get(m - 1).unwrap();
+        } else {
+            d.lo = d.k_ary_indices.get(slot_idx - 1).unwrap();
+            d.lo_x = d.k_ary_points.get(slot_idx - 1).unwrap();
+            d.hi = d.k_ary_indices.get(slot_idx).unwrap();
+            d.hi_x = d.k_ary_points.get(slot_idx).unwrap();
+        }
+
+        d.k_ary_indices = Vec::new(&env);
+        d.k_ary_points = Vec::new(&env);
+        d.bisection_steps_taken = d
+            .bisection_steps_taken
+            .checked_add(1)
+            .ok_or(VdfError::Overflow)?;
+        if d.hi.saturating_sub(d.lo) <= 1 {
+            d.turn = BisectionTurn::ReadyForSingleStepProof;
+        } else {
+            d.turn = BisectionTurn::SolverTurn;
+        }
+        d.turn_deadline = env
+            .ledger()
+            .sequence()
+            .checked_add(BISECTION_TURN_LEDGERS)
+            .ok_or(VdfError::Overflow)?;
+
+        let k16_n: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::K16BisectionTurns)
+            .unwrap_or(0)
+            + 1;
+        env.storage()
+            .instance()
+            .set(&DataKey::K16BisectionTurns, &k16_n);
+
+        Self::save_dispute(&env, &d);
+        Ok(d)
     }
 
     /// Solver Bisection Turn: asserts canonical intermediate BN254 Fr value `x_mid` at `mid = lo + (hi - lo)/2`.
@@ -872,16 +1058,27 @@ impl ChronoVdfContract {
             })
         } else {
             // SOLVER PROVED STEP VALID! Slash 100% of Challenger's bond to Solver,
-            // AND reset to `Claimed` with a fresh `challenge_window_ledgers` so a Sybil
-            // self-challenger can NEVER steal premature finality from honest watchtowers!
+            // increment `disputes_survived` (doubling next challenger's bond via 2^k anti-griefing!),
+            // and keep challenge_deadline >= original deadline AND <= max_finality_ledger hard cap!
             let slash_payout = d.challenger_bond;
             Self::sub_accounted(&env, &r.token, slash_payout)?;
             r.status = OptimisticStatus::Claimed;
-            r.challenge_deadline = env
-                .ledger()
-                .sequence()
+            r.disputes_survived = r
+                .disputes_survived
+                .checked_add(1)
+                .ok_or(VdfError::Overflow)?;
+            let now = env.ledger().sequence();
+            let ext = now
                 .checked_add(r.challenge_window_ledgers)
                 .ok_or(VdfError::Overflow)?;
+            let capped = if ext > r.max_finality_ledger {
+                r.max_finality_ledger
+            } else {
+                ext
+            };
+            if capped > r.challenge_deadline {
+                r.challenge_deadline = capped;
+            }
             Self::save_optimistic_round(&env, &r);
 
             token::Client::new(&env, &r.token).transfer(
@@ -965,16 +1162,27 @@ impl ChronoVdfContract {
                 bisection_rounds: d.bisection_steps_taken,
             })
         } else {
-            // Challenger stalled -> Slash 100% challenger bond to Solver and re-open a fresh
-            // challenge window (prevents Sybil timeout premature finality!)
+            // Challenger stalled -> Slash 100% challenger bond to Solver, escalate next bond (2^k),
+            // and clamp challenge_deadline to max_finality_ledger (blocks BOTH Sybil early finality AND infinite griefing!)
             let slash_payout = d.challenger_bond;
             Self::sub_accounted(&env, &r.token, slash_payout)?;
             r.status = OptimisticStatus::Claimed;
-            r.challenge_deadline = env
-                .ledger()
-                .sequence()
+            r.disputes_survived = r
+                .disputes_survived
+                .checked_add(1)
+                .ok_or(VdfError::Overflow)?;
+            let now = env.ledger().sequence();
+            let ext = now
                 .checked_add(r.challenge_window_ledgers)
                 .ok_or(VdfError::Overflow)?;
+            let capped = if ext > r.max_finality_ledger {
+                r.max_finality_ledger
+            } else {
+                ext
+            };
+            if capped > r.challenge_deadline {
+                r.challenge_deadline = capped;
+            }
             Self::save_optimistic_round(&env, &r);
 
             token::Client::new(&env, &r.token).transfer(
@@ -1248,8 +1456,234 @@ impl ChronoVdfContract {
                 .instance()
                 .get(&DataKey::NextAuctionId)
                 .unwrap_or(0),
+            batch_dex_count: env
+                .storage()
+                .instance()
+                .get(&DataKey::NextBatchDexId)
+                .unwrap_or(0),
+            k16_bisection_turns: env
+                .storage()
+                .instance()
+                .get(&DataKey::K16BisectionTurns)
+                .unwrap_or(0),
             ledger_sequence: env.ledger().sequence(),
         }
+    }
+
+    // =========================================================================
+    // MODE D (ChronoVDF v3.0): VDF-SHIELDED UNIFORM-PRICE BATCH CLEARING DEX
+    // Zero Front-Running, Zero Sandwich MEV, Zero Centralized Sequencer!
+    // =========================================================================
+
+    pub fn create_batch_dex(
+        env: Env,
+        creator: Address,
+        label: String,
+        vdf_round_id: u64,
+        is_optimistic_vdf: bool,
+    ) -> Result<u64, VdfError> {
+        creator.require_auth();
+        Self::bump_instance(&env);
+        if label.len() > MAX_LABEL_LEN {
+            return Err(VdfError::LabelTooLong);
+        }
+        // Ensure VDF round exists and is NOT yet finalized (commits must precede VDF output!)
+        if Self::try_read_vdf_randomness(&env, vdf_round_id, is_optimistic_vdf).is_some() {
+            return Err(VdfError::BatchDexCommitsClosed);
+        }
+        let id = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextBatchDexId)
+            .unwrap_or(0u64)
+            .checked_add(1)
+            .ok_or(VdfError::Overflow)?;
+        env.storage().instance().set(&DataKey::NextBatchDexId, &id);
+
+        let dex = BatchDex {
+            id,
+            label,
+            creator,
+            vdf_round_id,
+            is_optimistic_vdf,
+            orders: Vec::new(&env),
+            cleared: false,
+            clearing_price: 0,
+            total_matched_volume: 0,
+            filled_orders_count: 0,
+            tie_break_randomness: BytesN::from_array(&env, &[0u8; 32]),
+        };
+        Self::save_batch_dex(&env, &dex);
+        Ok(id)
+    }
+
+    pub fn preview_dex_commit(
+        env: Env,
+        batch_id: u64,
+        trader: Address,
+        is_buy: bool,
+        limit_price: i128,
+        amount: i128,
+        salt: BytesN<32>,
+    ) -> BytesN<32> {
+        let mut msg = Bytes::from_slice(&env, b"CHRONO:DEX_ORDER:v3:");
+        msg.extend_from_slice(&batch_id.to_be_bytes());
+        let th = env.crypto().sha256(&trader.to_string().to_bytes());
+        msg.extend_from_slice(&th.to_array());
+        msg.extend_from_slice(&[if is_buy { 1u8 } else { 0u8 }]);
+        msg.extend_from_slice(&limit_price.to_be_bytes());
+        msg.extend_from_slice(&amount.to_be_bytes());
+        msg.extend_from_slice(&salt.to_array());
+        env.crypto().sha256(&msg).to_bytes()
+    }
+
+    /// Sealed-Bid Order Commit: ONLY allowed BEFORE the VDF round finalizes (zero MEV sandwiching!).
+    pub fn commit_dex_order(
+        env: Env,
+        trader: Address,
+        batch_id: u64,
+        commitment: BytesN<32>,
+    ) -> Result<u32, VdfError> {
+        trader.require_auth();
+        Self::bump_instance(&env);
+        let mut dex = Self::load_batch_dex(&env, batch_id)?;
+        if dex.cleared {
+            return Err(VdfError::BatchDexAlreadyCleared);
+        }
+        if Self::try_read_vdf_randomness(&env, dex.vdf_round_id, dex.is_optimistic_vdf).is_some() {
+            return Err(VdfError::BatchDexCommitsClosed);
+        }
+        if dex.orders.len() >= MAX_AUCTION_BIDDERS {
+            return Err(VdfError::AuctionFull);
+        }
+        dex.orders.push_back(BatchDexOrder {
+            trader,
+            commitment,
+            revealed: false,
+            is_buy: false,
+            limit_price: 0,
+            amount: 0,
+        });
+        let idx = dex.orders.len() - 1;
+        Self::save_batch_dex(&env, &dex);
+        Ok(idx)
+    }
+
+    /// Reveal sealed order ONLY AFTER the VDF round has finalized on-chain!
+    pub fn reveal_dex_order(
+        env: Env,
+        trader: Address,
+        batch_id: u64,
+        order_idx: u32,
+        is_buy: bool,
+        limit_price: i128,
+        amount: i128,
+        salt: BytesN<32>,
+    ) -> Result<BatchDexOrder, VdfError> {
+        trader.require_auth();
+        Self::bump_instance(&env);
+        if limit_price <= 0 || amount <= 0 {
+            return Err(VdfError::BatchDexInvalidOrder);
+        }
+        let mut dex = Self::load_batch_dex(&env, batch_id)?;
+        if dex.cleared {
+            return Err(VdfError::BatchDexAlreadyCleared);
+        }
+        if Self::try_read_vdf_randomness(&env, dex.vdf_round_id, dex.is_optimistic_vdf).is_none() {
+            return Err(VdfError::BatchDexVdfNotReady);
+        }
+        let mut order = dex
+            .orders
+            .get(order_idx)
+            .ok_or(VdfError::BatchDexOrderNotFound)?;
+        if order.trader != trader || order.revealed {
+            return Err(VdfError::BatchDexInvalidReveal);
+        }
+        let expected = Self::preview_dex_commit(
+            env.clone(),
+            batch_id,
+            trader,
+            is_buy,
+            limit_price,
+            amount,
+            salt,
+        );
+        if expected != order.commitment {
+            return Err(VdfError::BatchDexInvalidReveal);
+        }
+        order.revealed = true;
+        order.is_buy = is_buy;
+        order.limit_price = limit_price;
+        order.amount = amount;
+        dex.orders.set(order_idx, order.clone());
+        Self::save_batch_dex(&env, &dex);
+        Ok(order)
+    }
+
+    /// Permissionless Uniform-Price Batch Clearing: computes the exact clearing price maximizing
+    /// matched supply & demand across all revealed limit orders, using VDF `beacon_randomness`
+    /// as unbiasable tie-break entropy (zero MEV extraction!).
+    pub fn clear_batch_dex(env: Env, batch_id: u64) -> Result<BatchDex, VdfError> {
+        Self::bump_instance(&env);
+        let mut dex = Self::load_batch_dex(&env, batch_id)?;
+        if dex.cleared {
+            return Err(VdfError::BatchDexAlreadyCleared);
+        }
+        let rand = Self::try_read_vdf_randomness(&env, dex.vdf_round_id, dex.is_optimistic_vdf)
+            .ok_or(VdfError::BatchDexVdfNotReady)?;
+
+        let n = dex.orders.len();
+        let mut best_price: i128 = 0;
+        let mut best_vol: i128 = 0;
+        let mut best_fills: u32 = 0;
+        let prefer_higher_on_tie = (rand.to_array()[0] & 1) == 1;
+
+        for i in 0..n {
+            let cand = dex.orders.get(i).unwrap();
+            if !cand.revealed {
+                continue;
+            }
+            let p = cand.limit_price;
+            let mut buy_vol: i128 = 0;
+            let mut sell_vol: i128 = 0;
+            let mut fills: u32 = 0;
+            for j in 0..n {
+                let o = dex.orders.get(j).unwrap();
+                if !o.revealed {
+                    continue;
+                }
+                if o.is_buy && o.limit_price >= p {
+                    buy_vol = buy_vol.checked_add(o.amount).ok_or(VdfError::Overflow)?;
+                    fills += 1;
+                } else if !o.is_buy && o.limit_price <= p {
+                    sell_vol = sell_vol.checked_add(o.amount).ok_or(VdfError::Overflow)?;
+                    fills += 1;
+                }
+            }
+            let matched = if buy_vol < sell_vol { buy_vol } else { sell_vol };
+            if matched > best_vol
+                || (matched > 0
+                    && matched == best_vol
+                    && ((prefer_higher_on_tie && p > best_price)
+                        || (!prefer_higher_on_tie && (best_price == 0 || p < best_price))))
+            {
+                best_vol = matched;
+                best_price = p;
+                best_fills = fills;
+            }
+        }
+
+        dex.cleared = true;
+        dex.clearing_price = best_price;
+        dex.total_matched_volume = best_vol;
+        dex.filled_orders_count = best_fills;
+        dex.tie_break_randomness = rand;
+        Self::save_batch_dex(&env, &dex);
+        Ok(dex)
+    }
+
+    pub fn get_batch_dex(env: Env, batch_id: u64) -> Result<BatchDex, VdfError> {
+        Self::load_batch_dex(&env, batch_id)
     }
 
     pub fn audit_solvency(env: Env, token: Address) -> SolvencyAudit {
@@ -1432,6 +1866,52 @@ impl ChronoVdfContract {
         env.storage()
             .persistent()
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND_TO);
+    }
+
+    fn load_batch_dex(env: &Env, id: u64) -> Result<BatchDex, VdfError> {
+        let key = DataKey::BatchDex(id);
+        let d: BatchDex = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(VdfError::BatchDexNotFound)?;
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND_TO);
+        Ok(d)
+    }
+
+    fn save_batch_dex(env: &Env, d: &BatchDex) {
+        let key = DataKey::BatchDex(d.id);
+        env.storage().persistent().set(&key, d);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND_TO);
+    }
+
+    fn calc_escalated_bond(base_bond: i128, disputes_survived: u32) -> Result<i128, VdfError> {
+        let exp = if disputes_survived > 6 {
+            6
+        } else {
+            disputes_survived
+        };
+        let mult: i128 = 1i128 << exp;
+        base_bond.checked_mul(mult).ok_or(VdfError::Overflow)
+    }
+
+    fn try_read_vdf_randomness(env: &Env, round_id: u64, is_optimistic: bool) -> Option<BytesN<32>> {
+        if is_optimistic {
+            if let Ok(r) = Self::load_optimistic_round(env, round_id) {
+                if r.status == OptimisticStatus::Finalized {
+                    return Some(r.beacon_randomness);
+                }
+            }
+        } else if let Ok(c) = Self::load_challenge(env, round_id) {
+            if c.status == ChallengeStatus::Solved {
+                return Some(c.beacon_randomness);
+            }
+        }
+        None
     }
 
     fn add_accounted(env: &Env, token: &Address, delta: i128) -> Result<(), VdfError> {

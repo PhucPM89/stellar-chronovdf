@@ -224,7 +224,7 @@ export default function HomePage() {
                   onClick={() => navigate("attack")}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/[0.08]"
                 >
-                  Run 9-Vector Attack Lab
+                  Run 11-Vector Attack Lab
                 </button>
               </div>
 
@@ -245,7 +245,7 @@ export default function HomePage() {
                 <div>
                   <div className="text-xs text-slate-400">Attack Lab / Rust Tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    9/9 · 23 PASS
+                    11/11 · 30 PASS
                   </div>
                 </div>
                 <div>
@@ -455,7 +455,7 @@ export default function HomePage() {
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
                         </li>
                         <li className="flex items-center justify-between">
-                          <span>9/9 Algebraic Attack Lab</span>
+                          <span>11/11 Algebraic Attack Lab</span>
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
                         </li>
                       </ul>
@@ -548,7 +548,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <Clock className="h-3.5 w-3.5 text-teal-400" />
-            <span>ChronoVDF v2.0 · Optimistic O(log T) Bisection &amp; Native BN254 Fr MinRoot on Stellar Protocol 30</span>
+            <span>ChronoVDF v3.0 · Optimistic O(log T) Bisection &amp; Native BN254 Fr MinRoot on Stellar Protocol 30</span>
           </div>
           <a
             href={`https://stellar.expert/explorer/testnet/contract/${DEPLOYMENT.contract.contractId}`}

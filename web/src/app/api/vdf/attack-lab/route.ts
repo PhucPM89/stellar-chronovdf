@@ -234,17 +234,17 @@ export async function POST() {
       });
     }
 
-    // 8. Exploit #7 (Mode B v2.0): Post-Finality Griefing Dispute on Finalized 25,000-Step Optimistic VDF #1
+    // 8. Exploit #7 (Mode B v3.0): Post-Finality Griefing Dispute on Finalized 100,000-Step Optimistic VDF #1
     {
       const sim = await simCall(cid, "open_bisection_dispute", [addr(DEPLOYMENT.solverAddress), u64(1)], sourceAcc);
       const err = errStr(sim);
       results.push({
         id: "modeb-post-finality-dispute",
-        title: "Exploit #7 (Mode B): Grief Finalized 25,000-Step Optimistic VDF #1",
+        title: "Exploit #7 (Mode B): Grief Finalized 100,000-Step Optimistic VDF #1",
         category: "EXPLOIT",
         expected: "Reject with VdfError::InvalidRoundState (#17)",
         passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#17"),
-        detail: "Once an Optimistic VDF round clears its dispute window and finalizes in O(1) gas, late griefing disputes are atomically rejected.",
+        detail: "Once a 100,000-step Optimistic VDF round clears its bounded finality window in O(1) gas, late griefing disputes are atomically rejected.",
         errorCode: err,
       });
     }
@@ -265,6 +265,41 @@ export async function POST() {
         expected: "Reject with VdfError::AuctionAlreadySettled (#27)",
         passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#27"),
         detail: "Fair Auction blocks late commitments once VDF output is known or settled — zero MEV last-look sniping.",
+        errorCode: err,
+      });
+    }
+
+    // 10. Exploit #9 (Mode D v3.0): MEV Sandwich Order Injection Into Cleared Batch DEX #1
+    {
+      const sim = await simCall(
+        cid,
+        "commit_dex_order",
+        [addr(DEPLOYMENT.solverAddress), u64(1), bytes(Buffer.alloc(32, 0xbb))],
+        sourceAcc
+      );
+      const err = errStr(sim);
+      results.push({
+        id: "moded-mev-dex-late-commit",
+        title: "Exploit #9 (Mode D v3.0): MEV Sandwich Order Injection After VDF Batch DEX #1 Cleared",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::BatchDexAlreadyCleared (#38)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#38"),
+        detail: "VDF-Shielded Uniform-Price Batch DEX atomically blocks late order insertion once VDF output exists or clearing settles.",
+        errorCode: err,
+      });
+    }
+
+    // 11. Exploit #10 (Mode D v3.0): Double-Clear Uniform-Price Batch DEX #1
+    {
+      const sim = await simCall(cid, "clear_batch_dex", [u64(1)], sourceAcc);
+      const err = errStr(sim);
+      results.push({
+        id: "moded-double-clear-dex",
+        title: "Exploit #10 (Mode D v3.0): Double-Clear Uniform-Price Batch DEX #1",
+        category: "EXPLOIT",
+        expected: "Reject with VdfError::BatchDexAlreadyCleared (#38)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#38"),
+        detail: "Once uniform clearing price and VDF tie-break randomness settle on-chain, replay clearing is rejected strictly.",
         errorCode: err,
       });
     }

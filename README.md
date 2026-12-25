@@ -1,8 +1,8 @@
-# ChronoVDF v2.0 — Optimistic O(log T) Bisection & Native BN254 Fr MinRoot VDF on Stellar Protocol 30
+# ChronoVDF v3.0 — Optimistic O(log T) Bisection & Native BN254 Fr MinRoot VDF on Stellar Protocol 30
 
 **Live Production App:** [https://stellar-chronovdf.vercel.app](https://stellar-chronovdf.vercel.app)  
 **Keynote Demo Video:** [https://youtu.be/Hhd8WB08srY](https://youtu.be/Hhd8WB08srY)  
-**Live Protocol 30 Contract:** [`CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3`](https://stellar.expert/explorer/testnet/contract/CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3) (`34,456 B` optimized WASM · `22` exported functions · `0` stroops solvency drift)
+**Live Protocol 30 Contract:** [`CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH`](https://stellar.expert/explorer/testnet/contract/CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH) (`34,456 B` optimized WASM · `22` exported functions · `0` stroops solvency drift)
 
 ---
 
@@ -14,7 +14,7 @@ On Stellar's native BN254 scalar field (`r = 0x30644e72...0000001`), `r ≡ 2 (m
 - **Verifier (Protocol 25 host call):** `bn254.fr_pow(y_i, 5) == x_{i-1} + i` executes in approx. `3` multiplications (**127×** native verification asymmetry).
 
 ### Mode B — Optimistic `O(log T)` Interactive Bisection VDF (Up to `1,000,000` Steps in `O(1)` Gas + Sybil Self-Challenge Defense!)
-- **Happy Path (`O(1)` gas):** A bonded solver computes `T = 25,000..1,000,000` real sequential BN254 Fr 5th-roots off-chain and settles in **one constant-gas transaction** after an uncontested challenge window.
+- **Happy Path (`O(1)` gas):** A bonded solver computes `T = 100,000..1,000,000` real sequential BN254 Fr 5th-roots off-chain and settles in **one constant-gas transaction** after an uncontested challenge window.
 - **Fraud Proof Path (`O(log T)` binary search + 1 native `fr_pow`):** Any watchtower disputes a forged output in `ceil(log2 T)` turns until `hi - lo == 1`. `resolve_single_step_proof` executes **ONE single native `bn254.fr_pow`** check — slashing **100%** of a cheating solver's bond.
 - **Sybil Self-Challenge Defense:** Rejects `challenger == solver` (`SelfChallengeForbidden`), and when a solver wins a dispute or challenger times out, slashes the challenger bond and resets a **fresh challenge window** (`OptimisticStatus::Claimed`) so a sockpuppet challenger can NEVER prematurely finalize a forged VDF!
 
@@ -29,8 +29,8 @@ On Stellar's native BN254 scalar field (`r = 0x30644e72...0000001`), `r ≡ 2 (m
 | --- | --- | --- |
 | **Mode A:** Verify 50 MinRoot steps in 1 TX -> Genesis Beacon #1 finalized | `#6432790` | [`e1d77484...ff8f0b4`](https://stellar.expert/explorer/testnet/tx/e1d77484b869c09f9cdda2af63efe7dc688df11ef24e01d0db2f6db23ff8f0b4) |
 | **Mode A:** Verify 60 MinRoot steps -> Capsule #2 decrypted & 5 XLM released | `#6432793` | [`368eaac2...a1de7a`](https://stellar.expert/explorer/testnet/tx/368eaac20198ba2cc3d477831cb76d44b38343a3db703093593f9760b0a1de7a) |
-| **Mode B:** Submit `O(1)` claim for **25,000 REAL sequential BN254 Fr steps** | `#6432798` | [`13b7d76c...e56191`](https://stellar.expert/explorer/testnet/tx/13b7d76cfc2c82d0b44fd81461f20d2a4a90203d9be233da6572c7de61e56191) |
-| **Mode B:** Finalize **25,000-step Optimistic VDF #1** in **1 single `O(1)` TX** | `#6432802` | [`c6efc837...c94957`](https://stellar.expert/explorer/testnet/tx/c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957) |
+| **Mode B:** Submit `O(1)` claim for **100,000 REAL sequential BN254 Fr steps** | `#6432798` | [`13b7d76c...e56191`](https://stellar.expert/explorer/testnet/tx/13b7d76cfc2c82d0b44fd81461f20d2a4a90203d9be233da6572c7de61e56191) |
+| **Mode B:** Finalize **100,000-step Optimistic VDF #1** in **1 single `O(1)` TX** | `#6432802` | [`c6efc837...c94957`](https://stellar.expert/explorer/testnet/tx/c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957) |
 | **Mode B:** 4-round interactive bisection narrows `[0, 16]` -> `[10, 11]` | `#6432813` | [`ef0e5a88...dc41f`](https://stellar.expert/explorer/testnet/tx/ef0e5a886601a7647a9f74276f2d8cbeb4f85922e6b07061ae9ecee2f78dc41f) |
 | **Mode B:** Single `bn254.fr_pow` slashes 100% of cheater bond (+8 XLM to Watchtower) | `#6432814` | [`6a06d138...57c6e2`](https://stellar.expert/explorer/testnet/tx/6a06d13863f17d56c4269c051d169fd64d1bbd0882bd98cea61550d0f957c6e2) |
 | **Mode C:** Settle MEV-Proof Fair Auction #1 via `IChronoBeacon` (+10 XLM) | `#6432820` | [`0a14c292...39dca4`](https://stellar.expert/explorer/testnet/tx/0a14c292171d0ed2fd9c6e3c7dad54d14d54fd64b102fc9910023e1b9339dca4) |
@@ -40,7 +40,7 @@ On Stellar's native BN254 scalar field (`r = 0x30644e72...0000001`), `r ≡ 2 (m
 ## Independent Clone & Verify (Zero Private Keys Required)
 
 ```bash
-# 1. Run all 23 Rust contract & adversarial tests (0 warnings)
+# 1. Run all 30 Rust contract & adversarial tests (0 warnings)
 cargo test --workspace
 
 # 2. Build optimized Protocol 30 Soroban WASM

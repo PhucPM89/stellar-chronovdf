@@ -513,7 +513,7 @@ export default function VdfProverArena({
           </div>
 
           <div className="p-3.5 rounded-xl bg-black/60 border border-white/10 text-[11px] mono text-slate-400 flex items-center justify-between">
-            <span>ChronoVDF v2.0 WASM: {(state?.wasmSizeBytes ?? DEPLOYMENT.contract.wasmSizeBytes).toLocaleString()} B · 22 Fns</span>
+            <span>ChronoVDF v3.0 WASM: {(state?.wasmSizeBytes ?? DEPLOYMENT.contract.wasmSizeBytes).toLocaleString()} B · 22 Fns</span>
             <a
               href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || DEPLOYMENT.contract.contractId}`}
               target="_blank"

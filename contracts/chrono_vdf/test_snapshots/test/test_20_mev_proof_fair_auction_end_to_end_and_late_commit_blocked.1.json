@@ -723,6 +723,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "disputes_survived"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "finalized_ledger"
                     },
                     "val": {
@@ -743,6 +751,14 @@
                     },
                     "val": {
                       "string": "Auction Entropy Beacon"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_finality_ledger"
+                    },
+                    "val": {
+                      "u32": 12
                     }
                   },
                   {

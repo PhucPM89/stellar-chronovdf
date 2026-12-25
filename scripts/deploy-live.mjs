@@ -301,13 +301,13 @@ async function main() {
   txs.push(c3.record);
 
   // =========================================================================
-  // MODE B-1: Optimistic O(1) Gas VDF — 25,000 REAL Sequential BN254 Fr Steps!
+  // MODE B-1 (v3.0): Optimistic O(1) Gas VDF — 100,000 REAL Sequential BN254 Fr Steps!
   // =========================================================================
-  const OPT1_STEPS = 25_000;
+  const OPT1_STEPS = 100_000;
   const optSeed1 = await simRead(
     vdfId,
     "derive_seed_fr",
-    [bytes(Buffer.from("Stellar:ChronoVDF:v2:Optimistic25k:1"))],
+    [bytes(Buffer.from("Stellar:ChronoVDF:v3:Optimistic100k:1"))],
     funder.publicKey()
   );
   console.log(`⏳ Computing ${OPT1_STEPS.toLocaleString()} REAL sequential BN254 Fr 5th-roots off-chain...`);
@@ -320,7 +320,7 @@ async function main() {
     [
       addr(funder.publicKey()),
       addr(XLM_SAC),
-      str("Optimistic #1 · 25,000-Step Real MinRoot VDF (O(1) Gas)"),
+      str("Optimistic #1 · 100,000-Step Real MinRoot VDF (O(1) Gas)"),
       bytes(optSeed1),
       u32(OPT1_STEPS),
       u32(2), // 2-ledger dispute window (~10s on Testnet)
@@ -355,19 +355,18 @@ async function main() {
   txs.push(o1Fin.record);
 
   // =========================================================================
-  // MODE B-2: LIVE On-Chain O(log T) Interactive Bisection Fraud-Proof Slash!
-  // 16-step VDF where cheater forges step #11 -> caught in 4 binary rounds -> 100% SLASHED!
+  // MODE B-2 (v3.0): LIVE 16-ARY (k=16) Interactive Bisection Fraud-Proof Slash!
+  // 256-step VDF where cheater forges step #173 -> caught in ONLY 2 ROUNDS (vs 8 binary = 4x faster!)
   // =========================================================================
-  const OPT2_STEPS = 16;
-  const FORGE_STEP = 11;
+  const OPT2_STEPS = 256;
+  const FORGE_STEP = 173;
   const optSeed2 = await simRead(
     vdfId,
     "derive_seed_fr",
-    [bytes(Buffer.from("Stellar:ChronoVDF:v2:BisectionSlash:2"))],
+    [bytes(Buffer.from("Stellar:ChronoVDF:v3:K16BisectionSlash:2"))],
     funder.publicKey()
   );
   const honest2 = computeMinRootChain(optSeed2, 0, OPT2_STEPS, true);
-  // Build forged chain identical through step 10, corrupted at step 11, then propagated honestly from forged step 11
   const forged2 = [optSeed2, ...honest2.steps.slice(0, FORGE_STEP - 1)];
   let curF = (be32ToBigInt(honest2.steps[FORGE_STEP - 1]) + 0x1337n) % BN254_R;
   forged2.push(bigIntToBe32(curF));
@@ -383,15 +382,15 @@ async function main() {
     [
       addr(funder.publicKey()),
       addr(XLM_SAC),
-      str("Optimistic #2 · Live O(log T) Bisection Slash (16 Steps)"),
+      str("Optimistic #2 · v3.0 16-ary Bisection Slash (256 Steps)"),
       bytes(optSeed2),
       u32(OPT2_STEPS),
       u32(120),
-      i128(20_000_000), // 2 XLM bounty
-      i128(40_000_000), // 4 XLM bond
+      i128(20_000_000),
+      i128(40_000_000),
     ],
     funder,
-    "Mode B · Open Optimistic VDF #2 (16 Steps · 4 XLM Bond · Fraud-Proof Demo)"
+    "v3.0 · Open Optimistic VDF #2 (256 Steps · 16-ary k=16 Fraud-Proof Demo)"
   );
   txs.push(o2Open.record);
 
@@ -400,7 +399,7 @@ async function main() {
     "submit_optimistic_claim",
     [addr(solver.publicKey()), u64(2), bytes(forged2[OPT2_STEPS])],
     solver,
-    "Mode B · Cheating Solver Submits Forged Output (Corrupted at Step #11)"
+    `v3.0 · Cheating Solver Submits Forged Output (Corrupted at Step #${FORGE_STEP})`
   );
   txs.push(o2Claim.record);
 
@@ -409,7 +408,7 @@ async function main() {
     "open_bisection_dispute",
     [addr(watchtower.publicKey()), u64(2)],
     watchtower,
-    "Mode B · Watchtower Opens Bisection Dispute (Posts 4 XLM Counter-Bond)"
+    "v3.0 · Watchtower Opens 16-ary Bisection Dispute (Posts 4 XLM Counter-Bond)"
   );
   txs.push(o2Disp.record);
 
@@ -418,24 +417,34 @@ async function main() {
   while (Number(dState.hi) - Number(dState.lo) > 1) {
     const lo = Number(dState.lo);
     const hi = Number(dState.hi);
-    const mid = lo + Math.floor((hi - lo) / 2);
+    const span = hi - lo;
+    const k = Math.min(16, span);
+    const cps = [];
+    let chosenSlot = k - 1;
+    let found = false;
+    for (let j = 1; j < k; j++) {
+      const idx = lo + Math.floor((span * j) / k);
+      cps.push(bytes(forged2[idx]));
+      if (!found && Buffer.compare(forged2[idx], honestTrace2[idx]) !== 0) {
+        chosenSlot = j - 1;
+        found = true;
+      }
+    }
     const pTx = await invoke(
       vdfId,
-      "bisect_propose_mid",
-      [addr(solver.publicKey()), u64(2), bytes(forged2[mid])],
+      "bisect_propose_k16",
+      [addr(solver.publicKey()), u64(2), vecSc(cps)],
       solver,
-      `Mode B · Bisect Round ${roundNum}: Solver proposes midpoint x_${mid} in [${lo}, ${hi}]`
+      `v3.0 · 16-ary Round ${roundNum}: Solver posts ${k - 1} BN254 Fr checkpoints over [${lo}, ${hi}]`
     );
     txs.push(pTx.record);
 
-    const agreesWithMid = Buffer.compare(forged2[mid], honestTrace2[mid]) === 0;
-    const pickLeft = !agreesWithMid;
     const cTx = await invoke(
       vdfId,
-      "bisect_pick_half",
-      [addr(watchtower.publicKey()), u64(2), boolSc(pickLeft)],
+      "bisect_pick_k16_slot",
+      [addr(watchtower.publicKey()), u64(2), u32(chosenSlot)],
       watchtower,
-      `Mode B · Bisect Round ${roundNum}: Watchtower narrows to ${pickLeft ? `[${lo}, ${mid}]` : `[${mid}, ${hi}]`}`
+      `v3.0 · 16-ary Round ${roundNum}: Watchtower isolates slot #${chosenSlot} (16x interval collapse!)`
     );
     txs.push(cTx.record);
     dState = cTx.retval;
@@ -447,7 +456,7 @@ async function main() {
     "resolve_single_step_proof",
     [u64(2)],
     watchtower,
-    `Mode B · Single-Step BN254 Fr Proof Isolates Forged Step #${FORGE_STEP} -> 100% SLASH (+8 XLM to Watchtower!)`
+    `v3.0 · Single-Step BN254 Fr Proof Isolates Forged Step #${FORGE_STEP} in ${roundNum - 1} Rounds -> 100% SLASH (+8 XLM!)`
   );
   txs.push(o2Slash.record);
 
@@ -530,12 +539,72 @@ async function main() {
   );
   txs.push(a1Settle.record);
 
+  // =========================================================================
+  // MODE D (v3.0): LIVE VDF-SHIELDED UNIFORM-PRICE BATCH CLEARING DEX!
+  // =========================================================================
+  const seed5 = await simRead(vdfId, "derive_seed_fr", [bytes(Buffer.from("Stellar:BatchDex:v3:5"))], funder.publicKey());
+  const c5 = await invoke(
+    vdfId,
+    "create_challenge",
+    [
+      addr(funder.publicKey()),
+      addr(XLM_SAC),
+      u32(1),
+      str("Beacon #5 · v3.0 Uniform-Price Batch DEX Shield (16 Steps)"),
+      addr(beneficiary.publicKey()),
+      bytes(seed5),
+      u32(16),
+      bytes(Buffer.alloc(0)),
+      i128(10_000_000),
+      i128(0),
+    ],
+    funder,
+    "Mode D · Open Beacon #5 (16 Steps) for VDF-Shielded Batch Clearing DEX #1"
+  );
+  txs.push(c5.record);
+
+  const dexCreate = await invoke(
+    vdfId,
+    "create_batch_dex",
+    [addr(funder.publicKey()), str("Batch DEX #1 · XLM/USDC MEV-Shielded Clearing"), u64(5), boolSc(false)],
+    funder,
+    "Mode D · Create VDF-Shielded Uniform-Price Batch Clearing DEX #1"
+  );
+  txs.push(dexCreate.record);
+
+  const saltB = crypto.createHash("sha256").update("dex-buy-salt-1").digest();
+  const saltS1 = crypto.createHash("sha256").update("dex-sell-salt-1").digest();
+  const saltS2 = crypto.createHash("sha256").update("dex-sell-salt-2").digest();
+  const dc0 = await simRead(vdfId, "preview_dex_commit", [u64(1), addr(funder.publicKey()), boolSc(true), i128(1_200_000), i128(100), bytes(saltB)], funder.publicKey());
+  const dc1 = await simRead(vdfId, "preview_dex_commit", [u64(1), addr(beneficiary.publicKey()), boolSc(false), i128(1_050_000), i128(60), bytes(saltS1)], funder.publicKey());
+  const dc2 = await simRead(vdfId, "preview_dex_commit", [u64(1), addr(watchtower.publicKey()), boolSc(false), i128(1_120_000), i128(50), bytes(saltS2)], funder.publicKey());
+
+  txs.push((await invoke(vdfId, "commit_dex_order", [addr(funder.publicKey()), u64(1), bytes(dc0)], funder, "Mode D · Commit Sealed Buy Limit Order (Hidden Until VDF Finalizes)")).record);
+  txs.push((await invoke(vdfId, "commit_dex_order", [addr(beneficiary.publicKey()), u64(1), bytes(dc1)], beneficiary, "Mode D · Commit Sealed Sell Limit Order #1")).record);
+  txs.push((await invoke(vdfId, "commit_dex_order", [addr(watchtower.publicKey()), u64(1), bytes(dc2)], watchtower, "Mode D · Commit Sealed Sell Limit Order #2")).record);
+
+  const proof5 = computeMinRootChain(seed5, 0, 16, true);
+  txs.push((await invoke(vdfId, "verify_vdf_chunk", [u64(5), addr(solver.publicKey()), vecSc(proof5.steps.map(bytes))], solver, "Mode D · Solve Beacon #5 -> Unlocks Sealed DEX Orders")).record);
+
+  txs.push((await invoke(vdfId, "reveal_dex_order", [addr(funder.publicKey()), u64(1), u32(0), boolSc(true), i128(1_200_000), i128(100), bytes(saltB)], funder, "Mode D · Reveal Buy 100 @ <= 0.120 USDC")).record);
+  txs.push((await invoke(vdfId, "reveal_dex_order", [addr(beneficiary.publicKey()), u64(1), u32(1), boolSc(false), i128(1_050_000), i128(60), bytes(saltS1)], beneficiary, "Mode D · Reveal Sell 60 @ >= 0.105 USDC")).record);
+  txs.push((await invoke(vdfId, "reveal_dex_order", [addr(watchtower.publicKey()), u64(1), u32(2), boolSc(false), i128(1_120_000), i128(50), bytes(saltS2)], watchtower, "Mode D · Reveal Sell 50 @ >= 0.112 USDC")).record);
+
+  const dexClear = await invoke(
+    vdfId,
+    "clear_batch_dex",
+    [u64(1)],
+    solver,
+    "Mode D · LIVE Uniform-Price Batch Clearing Executed (100 Matched Vol, 0 MEV Sandwich!)"
+  );
+  txs.push(dexClear.record);
+
   // Final Solvency & Global Stats Snapshot
   const sol = await simRead(vdfId, "audit_solvency", [addr(XLM_SAC)], funder.publicKey());
   const st = await simRead(vdfId, "get_stats", [], funder.publicKey());
 
   const dep = {
-    version: "2.0.0",
+    version: "3.0.0",
     deployedAt: new Date().toISOString(),
     network: "Stellar Protocol 30 Testnet",
     rpcUrl: RPC_URL,
@@ -574,13 +643,15 @@ async function main() {
       optimisticFinalizedCount: Number(st.optimistic_finalized_count),
       fraudSlashCount: Number(st.fraud_slash_count),
       fairAuctionCount: Number(st.fair_auction_count),
+      batchDexCount: Number(st.batch_dex_count ?? 0),
+      k16BisectionTurns: Number(st.k16_bisection_turns ?? 0),
     },
     transactions: txs,
   };
 
   fs.mkdirSync(path.join(ROOT, "deployments"), { recursive: true });
   fs.writeFileSync(path.join(ROOT, "deployments", "testnet.json"), JSON.stringify(dep, null, 2));
-  console.log("\n⏳ CHRONOVDF v2.0 LIVE TESTNET DEPLOYMENT COMPLETE!");
+  console.log("\n⏳ CHRONOVDF v3.0 LIVE TESTNET DEPLOYMENT COMPLETE!");
   console.log("   ChronoVDF v2.0:", vdfId, `(${wasmSize} B)`);
   console.log("   Stats         :", dep.statsSnapshot);
   console.log("   Solvency      :", dep.solvencySnapshot);

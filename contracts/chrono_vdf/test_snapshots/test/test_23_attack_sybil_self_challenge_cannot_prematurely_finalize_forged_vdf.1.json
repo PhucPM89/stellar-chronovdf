@@ -451,7 +451,7 @@
                       "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM"
                     },
                     {
-                      "i128": "20000000"
+                      "i128": "40000000"
                     }
                   ]
                 }
@@ -736,6 +736,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "disputes_survived"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "finalized_ledger"
                     },
                     "val": {
@@ -756,6 +764,14 @@
                     },
                     "val": {
                       "string": "Sybil Anti-Finality Defense"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "max_finality_ledger"
+                    },
+                    "val": {
+                      "u32": 30
                     }
                   },
                   {
