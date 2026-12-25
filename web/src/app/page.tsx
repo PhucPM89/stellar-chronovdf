@@ -245,7 +245,7 @@ export default function HomePage() {
                 <div>
                   <div className="text-xs text-slate-400">Attack Lab / Rust Tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    9/9 · 22 PASS
+                    9/9 · 23 PASS
                   </div>
                 </div>
                 <div>
@@ -455,7 +455,7 @@ export default function HomePage() {
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
                         </li>
                         <li className="flex items-center justify-between">
-                          <span>7/7 Algebraic Attack Lab</span>
+                          <span>9/9 Algebraic Attack Lab</span>
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
                         </li>
                       </ul>

@@ -2,9 +2,7 @@
 
 **Live Production App:** [https://stellar-chronovdf.vercel.app](https://stellar-chronovdf.vercel.app)  
 **Keynote Demo Video:** [https://youtu.be/Hhd8WB08srY](https://youtu.be/Hhd8WB08srY)  
-**Live Protocol 30 Contract:** [`CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7`](https://stellar.expert/explorer/testnet/contract/CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7) (`34,287 B` optimized WASM · `22` exported functions · `0` stroops solvency drift)
-
-> **What is new in v2.0?** ChronoVDF v2.0 shatters the Soroban CPU step ceiling by combining **native Protocol 25 BN254 Fr MinRoot cryptography** with **Optimistic `O(log T)` Interactive Bisection Fraud Proofs** (scaling up to **1,000,000 sequential steps in `O(1)` gas**) and a live **`IChronoBeacon` MEV-Proof Fair Auction** consumer primitive.
+**Live Protocol 30 Contract:** [`CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3`](https://stellar.expert/explorer/testnet/contract/CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3) (`34,456 B` optimized WASM · `22` exported functions · `0` stroops solvency drift)
 
 ---
 
@@ -12,17 +10,16 @@
 
 ### Mode A — Direct Native BN254 `Fr` MinRoot Verification (Instant 1-TX & Multi-Chunk)
 On Stellar's native BN254 scalar field (`r = 0x30644e72...0000001`), `r ≡ 2 (mod 5)`, so `gcd(5, r - 1) = 1`.
-- **Prover (strictly sequential):** `x_i = (x_{i-1} + i)^d mod r` where `d = 5^{-1} mod (r - 1)` requires approx. `380` field multiplications per step and cannot be parallelized across GPUs.
+- **Prover (strictly sequential):** `x_i = (x_{i-1} + i)^d mod r` requires approx. `380` field multiplications per step.
 - **Verifier (Protocol 25 host call):** `bn254.fr_pow(y_i, 5) == x_{i-1} + i` executes in approx. `3` multiplications (**127×** native verification asymmetry).
-- Supports **Unbiasable Randomness Beacons** and **Zero-Committee Time-Lock Capsules** (`K = SHA-256(final_y)`).
 
-### Mode B — Optimistic `O(log T)` Interactive Bisection VDF (Up to `1,000,000` Steps in `O(1)` Gas!)
-- **Happy Path (`O(1)` gas):** A bonded solver computes `T = 25,000..1,000,000` real sequential BN254 Fr 5th-roots off-chain and submits a single 32-byte `claimed_final_y`. Once the dispute window closes unchallenged, `finalize_optimistic_vdf` settles all `T` steps in **one constant-gas transaction**.
-- **Fraud Proof Path (`O(log T)` binary search + 1 native `fr_pow`):** If a cheater submits a forged output, any watchtower posts a counter-bond via `open_bisection_dispute`. Solver and watchtower narrow `[0, T]` in `ceil(log2 T)` lightweight turns until `hi - lo == 1`. Then `resolve_single_step_proof` executes **ONE single native `bn254.fr_pow(hi_x, 5) == lo_x + hi`** check on-chain — slashing **100%** of the cheater's bond to the watchtower (or slashing a false-dispute griefer to the honest solver) and re-opening the round for liveness.
+### Mode B — Optimistic `O(log T)` Interactive Bisection VDF (Up to `1,000,000` Steps in `O(1)` Gas + Sybil Self-Challenge Defense!)
+- **Happy Path (`O(1)` gas):** A bonded solver computes `T = 25,000..1,000,000` real sequential BN254 Fr 5th-roots off-chain and settles in **one constant-gas transaction** after an uncontested challenge window.
+- **Fraud Proof Path (`O(log T)` binary search + 1 native `fr_pow`):** Any watchtower disputes a forged output in `ceil(log2 T)` turns until `hi - lo == 1`. `resolve_single_step_proof` executes **ONE single native `bn254.fr_pow`** check — slashing **100%** of a cheating solver's bond.
+- **Sybil Self-Challenge Defense:** Rejects `challenger == solver` (`SelfChallengeForbidden`), and when a solver wins a dispute or challenger times out, slashes the challenger bond and resets a **fresh challenge window** (`OptimisticStatus::Claimed`) so a sockpuppet challenger can NEVER prematurely finalize a forged VDF!
 
 ### Mode C — `IChronoBeacon` Cross-Contract Oracle & MEV-Proof Fair Auction
-- Any Soroban DeFi protocol can read `get_beacon_randomness(round_id, is_optimistic)` to consume unbiasable physical-time entropy with zero Chainlink VRF subscriptions and zero MPC committees.
-- Built-in **MEV-Proof Commit-Reveal Fair Auction** (`create_fair_auction`, `commit_fair_bid`, `settle_fair_auction`) rejects late bids the instant VDF output exists and pays winners deterministically.
+- Any Soroban DeFi protocol can read `get_beacon_randomness(round_id, is_optimistic)`. Built-in Fair Auction atomically blocks late bids once VDF output exists.
 
 ---
 
@@ -30,27 +27,27 @@ On Stellar's native BN254 scalar field (`r = 0x30644e72...0000001`), `r ≡ 2 (m
 
 | Proof | Ledger | Stellar Expert TX |
 | --- | --- | --- |
-| **Mode A:** Verify 50 MinRoot steps in 1 TX -> Genesis Beacon #1 finalized | `#6424101` | [`1c94e9c0...ab97ff`](https://stellar.expert/explorer/testnet/tx/1c94e9c08483058d4c7b039437392c9cb5acc8fa0fcb6a884dde715aeeab97ff) |
-| **Mode A:** Verify 60 MinRoot steps -> Capsule #2 decrypted & 5 XLM released | `#6424104` | [`e3ddd676...f320f9`](https://stellar.expert/explorer/testnet/tx/e3ddd676ad1cc051a238309cc5414ed79e85191bcaecb40cc1729a2734f320f9) |
-| **Mode B:** Submit `O(1)` claim for **25,000 REAL sequential BN254 Fr steps** | `#6424109` | [`be35f466...176ed1`](https://stellar.expert/explorer/testnet/tx/be35f466e0849283fa8507258af7d7610747e66d5a0bd5a0495bb38d35176ed1) |
-| **Mode B:** Finalize **25,000-step Optimistic VDF #1** in **1 single `O(1)` TX** | `#6424113` | [`319f5d01...c78f51`](https://stellar.expert/explorer/testnet/tx/319f5d01a3706cb7e041f1b603784bd7dde8af8f7a3a588ade5a7e3bf3c78f51) |
-| **Mode B:** Cheating solver submits forged output (corrupted at step `#11`) | `#6424115` | [`3587237c...88189`](https://stellar.expert/explorer/testnet/tx/3587237c15698fde5c05a4ddda6da94043704f01e1a4ab90cb35fe0f9e688189) |
-| **Mode B:** 4-round interactive bisection narrows `[0, 16]` -> `[10, 11]` | `#6424124` | [`47bfccb2...e16d04`](https://stellar.expert/explorer/testnet/tx/47bfccb27ea160127d3a9c70033f80116324c7af92c14537d03f6d312de16d04) |
-| **Mode B:** Single `bn254.fr_pow` slashes 100% of cheater bond (+8 XLM to Watchtower) | `#6424125` | [`911a8d00...8a4589`](https://stellar.expert/explorer/testnet/tx/911a8d00f7b2ad79ebfd1c07ad57c4fca946a608b3d7865e67197e86948a4589) |
-| **Mode C:** Settle MEV-Proof Fair Auction #1 via `IChronoBeacon` (+10 XLM) | `#6424131` | [`c8caca15...682a63`](https://stellar.expert/explorer/testnet/tx/c8caca1597a6749a1d8cea61b76df6cec4d42e06b993185d554c8e6e81682a63) |
+| **Mode A:** Verify 50 MinRoot steps in 1 TX -> Genesis Beacon #1 finalized | `#6432790` | [`e1d77484...ff8f0b4`](https://stellar.expert/explorer/testnet/tx/e1d77484b869c09f9cdda2af63efe7dc688df11ef24e01d0db2f6db23ff8f0b4) |
+| **Mode A:** Verify 60 MinRoot steps -> Capsule #2 decrypted & 5 XLM released | `#6432793` | [`368eaac2...a1de7a`](https://stellar.expert/explorer/testnet/tx/368eaac20198ba2cc3d477831cb76d44b38343a3db703093593f9760b0a1de7a) |
+| **Mode B:** Submit `O(1)` claim for **25,000 REAL sequential BN254 Fr steps** | `#6432798` | [`13b7d76c...e56191`](https://stellar.expert/explorer/testnet/tx/13b7d76cfc2c82d0b44fd81461f20d2a4a90203d9be233da6572c7de61e56191) |
+| **Mode B:** Finalize **25,000-step Optimistic VDF #1** in **1 single `O(1)` TX** | `#6432802` | [`c6efc837...c94957`](https://stellar.expert/explorer/testnet/tx/c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957) |
+| **Mode B:** 4-round interactive bisection narrows `[0, 16]` -> `[10, 11]` | `#6432813` | [`ef0e5a88...dc41f`](https://stellar.expert/explorer/testnet/tx/ef0e5a886601a7647a9f74276f2d8cbeb4f85922e6b07061ae9ecee2f78dc41f) |
+| **Mode B:** Single `bn254.fr_pow` slashes 100% of cheater bond (+8 XLM to Watchtower) | `#6432814` | [`6a06d138...57c6e2`](https://stellar.expert/explorer/testnet/tx/6a06d13863f17d56c4269c051d169fd64d1bbd0882bd98cea61550d0f957c6e2) |
+| **Mode C:** Settle MEV-Proof Fair Auction #1 via `IChronoBeacon` (+10 XLM) | `#6432820` | [`0a14c292...39dca4`](https://stellar.expert/explorer/testnet/tx/0a14c292171d0ed2fd9c6e3c7dad54d14d54fd64b102fc9910023e1b9339dca4) |
 
 ---
 
 ## Independent Clone & Verify (Zero Private Keys Required)
 
 ```bash
-# 1. Run all 22 Rust contract & adversarial tests (0 warnings)
+# 1. Run all 23 Rust contract & adversarial tests (0 warnings)
 cargo test --workspace
 
 # 2. Build optimized Protocol 30 Soroban WASM
 stellar contract build
 
 # 3. Audit live Testnet Mode A/B/C state & 0-stroop solvency drift
+cd scripts && npm install && cd ..
 node scripts/verify-live.mjs
 
 # 4. Run autonomous watchtower scan against live Optimistic VDF rounds

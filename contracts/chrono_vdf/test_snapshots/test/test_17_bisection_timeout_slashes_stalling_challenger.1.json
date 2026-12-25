@@ -270,11 +270,13 @@
     ],
     [],
     [],
+    [],
+    [],
     []
   ],
   "ledger": {
     "protocol_version": 30,
-    "sequence_number": 31,
+    "sequence_number": 36,
     "timestamp": 0,
     "network_id": "0000000000000000000000000000000000000000000000000000000000000000",
     "base_reserve": 0,
@@ -356,7 +358,7 @@
                       "symbol": "challenge_deadline"
                     },
                     "val": {
-                      "u32": 5
+                      "u32": 36
                     }
                   },
                   {
@@ -396,7 +398,7 @@
                       "symbol": "finalized_ledger"
                     },
                     "val": {
-                      "u32": 31
+                      "u32": 36
                     }
                   },
                   {

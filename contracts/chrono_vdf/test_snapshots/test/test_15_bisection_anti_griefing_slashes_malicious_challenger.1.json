@@ -547,11 +547,13 @@
     [],
     [],
     [],
+    [],
+    [],
     []
   ],
   "ledger": {
     "protocol_version": 30,
-    "sequence_number": 0,
+    "sequence_number": 10,
     "timestamp": 0,
     "network_id": "0000000000000000000000000000000000000000000000000000000000000000",
     "base_reserve": 0,
@@ -673,7 +675,7 @@
                       "symbol": "finalized_ledger"
                     },
                     "val": {
-                      "u32": 0
+                      "u32": 10
                     }
                   },
                   {

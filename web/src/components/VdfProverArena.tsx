@@ -14,6 +14,7 @@ import {
   Radio,
 } from "lucide-react";
 import { computeMinRootRange } from "@/lib/minroot";
+import { DEPLOYMENT } from "@/lib/deployment";
 
 export interface ChronoStatePayload {
   version?: string;
@@ -452,7 +453,7 @@ export default function VdfProverArena({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <a
-                  href={`https://stellar.expert/explorer/testnet/tx/${state?.proofTxs?.[1]?.hash || "08dcdbedeff6d1f37e6db8c94fde86f7278da6ef0978cf710fbad1f26422515d"}`}
+                  href={`https://stellar.expert/explorer/testnet/tx/${state?.proofTxs?.[0]?.hash || DEPLOYMENT.proofTxs[0].hash}`}
                   target="_blank"
                   rel="noreferrer"
                   className="p-3 rounded-lg bg-blue-950/25 border border-blue-500/35 hover:border-blue-400/60 transition-colors"
@@ -464,7 +465,7 @@ export default function VdfProverArena({
                   </div>
                 </a>
                 <a
-                  href={`https://stellar.expert/explorer/testnet/tx/${state?.proofTxs?.[4]?.hash || "d2ee2489acf0970e43d78dd32a9bd8e7b8eb42777d8a34f75298ce511b26fefe"}`}
+                  href={`https://stellar.expert/explorer/testnet/tx/${state?.proofTxs?.[1]?.hash || DEPLOYMENT.proofTxs[1].hash}`}
                   target="_blank"
                   rel="noreferrer"
                   className="p-3 rounded-lg bg-teal-950/25 border border-teal-400/35 hover:border-teal-300/60 transition-colors"
@@ -512,9 +513,9 @@ export default function VdfProverArena({
           </div>
 
           <div className="p-3.5 rounded-xl bg-black/60 border border-white/10 text-[11px] mono text-slate-400 flex items-center justify-between">
-            <span>ChronoVDF v2.0 WASM: 34,287 B · 22 Fns</span>
+            <span>ChronoVDF v2.0 WASM: {(state?.wasmSizeBytes ?? DEPLOYMENT.contract.wasmSizeBytes).toLocaleString()} B · 22 Fns</span>
             <a
-              href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || "CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7"}`}
+              href={`https://stellar.expert/explorer/testnet/contract/${state?.contractId || DEPLOYMENT.contract.contractId}`}
               target="_blank"
               rel="noreferrer"
               className="text-teal-300 hover:text-teal-200 inline-flex items-center gap-1"

@@ -556,17 +556,24 @@ fn test_15_bisection_anti_griefing_slashes_malicious_challenger() {
         d = h.client.bisect_pick_half(&griefer, &rid, &false);
     }
 
-    // Single native bn254.fr_pow proves step #64 VALID -> slashes 100% of griefer's bond to Solver!
+    // Single native bn254.fr_pow proves step #64 VALID -> slashes 100% of griefer's bond to Solver
+    // AND resets to Claimed with a fresh challenge window (prevents Sybil self-challenge premature finality!)
     let res = h.client.resolve_single_step_proof(&rid);
     assert!(!res.solver_slashed);
     assert!(res.single_step_valid);
     assert_eq!(res.winner, h.solver);
-    assert_eq!(res.payout_stroops, 65_000_000); // 25M solver bond + 25M griefer bond + 15M bounty
-    assert_eq!(h.token.balance(&h.solver), 140_000_000);
+    assert_eq!(res.payout_stroops, 25_000_000); // 25M griefer bond slashed immediately
+    assert_eq!(h.token.balance(&h.solver), 100_000_000); // 100M - 25M bond + 25M slashed
     assert_eq!(h.token.balance(&griefer), 75_000_000);
 
     let r = h.client.get_optimistic_round(&rid);
-    assert_eq!(r.status, OptimisticStatus::Finalized);
+    assert_eq!(r.status, OptimisticStatus::Claimed);
+
+    // After fresh uncontested challenge window passes -> honest Solver finalizes in O(1) gas!
+    h.env.ledger().with_mut(|li| li.sequence_number += 10);
+    let r_fin = h.client.finalize_optimistic_vdf(&rid);
+    assert_eq!(r_fin.status, OptimisticStatus::Finalized);
+    assert_eq!(h.token.balance(&h.solver), 140_000_000); // +25M solver bond + 15M bounty
     let sol = h.client.audit_solvency(&h.token_id);
     assert!(sol.is_solvent);
     assert_eq!(sol.total_accounted, 0);
@@ -633,16 +640,102 @@ fn test_17_bisection_timeout_slashes_stalling_challenger() {
     h.client
         .bisect_propose_mid(&h.solver, &rid, &chain.get(7).unwrap());
 
-    // Challenger stalls -> slashed, Solver finalized & paid!
+    // Challenger stalls -> slashed to Solver & round returns to Claimed with fresh challenge window!
     h.env.ledger().with_mut(|li| li.sequence_number += 31);
     let res = h.client.claim_bisection_timeout(&rid);
     assert!(!res.solver_slashed);
     assert_eq!(res.winner, h.solver);
-    assert_eq!(h.token.balance(&h.solver), 80_000_000);
+    assert_eq!(res.payout_stroops, 20_000_000);
     assert_eq!(
         h.client.get_optimistic_round(&rid).status,
-        OptimisticStatus::Finalized
+        OptimisticStatus::Claimed
     );
+
+    // Self-challenge by Solver MUST be rejected!
+    assert_eq!(
+        h.client.try_open_bisection_dispute(&h.solver, &rid),
+        Err(Ok(VdfError::SelfChallengeForbidden))
+    );
+
+    // Once fresh challenge window closes unchallenged -> finalizes cleanly
+    h.env.ledger().with_mut(|li| li.sequence_number += 5);
+    let fin = h.client.finalize_optimistic_vdf(&rid);
+    assert_eq!(fin.status, OptimisticStatus::Finalized);
+    assert_eq!(h.token.balance(&h.solver), 80_000_000);
+}
+
+#[test]
+fn test_23_attack_sybil_self_challenge_cannot_prematurely_finalize_forged_vdf() {
+    let h = setup();
+    let sybil = Address::generate(&h.env);
+    let honest_watchtower = Address::generate(&h.env);
+    mint_to(&h, &h.solver, 100_000_000);
+    mint_to(&h, &sybil, 100_000_000);
+    mint_to(&h, &honest_watchtower, 100_000_000);
+
+    let seed = h.client.derive_seed_fr(&Bytes::from_slice(&h.env, b"Sybil:Defense:8"));
+    let rid = h.client.open_optimistic_vdf(
+        &h.creator,
+        &h.token_id,
+        &String::from_str(&h.env, "Sybil Anti-Finality Defense"),
+        &seed,
+        &8,
+        &10,
+        &10_000_000,
+        &20_000_000,
+    );
+
+    let honest = compute_minroot_chain(&h.env, &seed, 0, 8);
+    let forged_y = BytesN::from_array(&h.env, &[0x01; 32]);
+    h.client.submit_optimistic_claim(&h.solver, &rid, &forged_y);
+
+    // Direct self-challenge blocked
+    assert_eq!(
+        h.client.try_open_bisection_dispute(&h.solver, &rid),
+        Err(Ok(VdfError::SelfChallengeForbidden))
+    );
+
+    // Sybil sockpuppet steers bisection onto honest step [0, 1] and loses on purpose
+    let mut d = h.client.open_bisection_dispute(&sybil, &rid);
+    while d.hi - d.lo > 1 {
+        let mid = d.lo + (d.hi - d.lo) / 2;
+        let _ = h
+            .client
+            .bisect_propose_mid(&h.solver, &rid, &honest.get(mid - 1).unwrap());
+        d = h.client.bisect_pick_half(&sybil, &rid, &true);
+    }
+    let sybil_res = h.client.resolve_single_step_proof(&rid);
+    assert!(sybil_res.single_step_valid);
+
+    // Forged round MUST remain Claimed with fresh window (NOT Finalized!)
+    assert_eq!(
+        h.client.get_optimistic_round(&rid).status,
+        OptimisticStatus::Claimed
+    );
+    assert_eq!(
+        h.client.try_finalize_optimistic_vdf(&rid),
+        Err(Ok(VdfError::ChallengeWindowActive))
+    );
+
+    // Honest watchtower catches the forged right half & slashes 100% of Solver's bond!
+    let mut wd = h.client.open_bisection_dispute(&honest_watchtower, &rid);
+    while wd.hi - wd.lo > 1 {
+        let mid = wd.lo + (wd.hi - wd.lo) / 2;
+        let proposed = if mid <= 4 {
+            honest.get(mid - 1).unwrap()
+        } else {
+            forged_y.clone()
+        };
+        let _ = h.client.bisect_propose_mid(&h.solver, &rid, &proposed);
+        let agrees = proposed == honest.get(mid - 1).unwrap();
+        wd = h
+            .client
+            .bisect_pick_half(&honest_watchtower, &rid, &(!agrees));
+    }
+    let slash = h.client.resolve_single_step_proof(&rid);
+    assert!(slash.solver_slashed);
+    assert_eq!(slash.winner, honest_watchtower);
+    assert_eq!(h.client.get_optimistic_round(&rid).status, OptimisticStatus::Open);
 }
 
 #[test]

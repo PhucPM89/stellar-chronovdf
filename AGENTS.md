@@ -7,16 +7,16 @@ This repository contains **ChronoVDF v2.0**, a Stellar Protocol 30 (Soroban SDK 
 
 ## Repository Layout
 - `contracts/chrono_vdf/src/lib.rs` — Soroban smart contract (`22` exported entrypoints)
-- `contracts/chrono_vdf/src/test.rs` — `22` Rust unit & adversarial tests (Mode A, Mode B bisection & timeouts, Mode C auction)
+- `contracts/chrono_vdf/src/test.rs` — `23` Rust unit & adversarial tests (Mode A, Mode B bisection, Sybil self-challenge defense & timeouts, Mode C auction)
 - `scripts/deploy-live.mjs` — Protocol 30 Testnet deployment & end-to-end live proof script
 - `scripts/verify-live.mjs` — Zero-key independent read-only Testnet auditor (verifies Mode A, Mode B, Mode C, and `0`-stroop solvency drift)
 - `scripts/chrono-solver.mjs` — Autonomous solver & bisection watchtower CLI (`--once` for single zero-key scan)
 - `deployments/testnet.json` — Live Protocol 30 Testnet contract ID, WASM metadata, and verifiable TX hashes
-- `web/` — Next.js 16 interactive dashboard (Browser BN254 Fr Prover, Optimistic Bisection Arena, Mainnet Entropy Clock, 9/9 Attack Lab, Solvency)
+- `web/` — Next.js 15 interactive dashboard (Browser BN254 Fr Prover, Optimistic Bisection Arena, Mainnet Entropy Clock, 9/9 Attack Lab, Solvency)
 
 ## Quick Verification Commands
 
-### 1. Run all 22 Rust contract & adversarial tests
+### 1. Run all 23 Rust contract & adversarial tests
 ```bash
 cargo test --workspace
 ```
@@ -30,6 +30,7 @@ stellar contract build
 ### 3. Run zero-key live Testnet state & solvency audit
 No private keys or environment secrets required:
 ```bash
+cd scripts && npm install && cd ..
 node scripts/verify-live.mjs
 ```
 

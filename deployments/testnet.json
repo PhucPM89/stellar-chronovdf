@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "deployedAt": "2026-12-24T20:31:56.428Z",
+  "deployedAt": "2026-12-25T08:36:00.231Z",
   "network": "Stellar Protocol 30 Testnet",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "mainnetHorizonUrl": "https://horizon.stellar.org",
@@ -10,13 +10,13 @@
   "solverAddress": "GCOMUPC5JBFHUI6VNM2IK3DMRXGYBXEOEK54DF27FDOSRLRTH7F7T3HW",
   "watchtowerAddress": "GBYBLJJYAYI32TIDD2F6LMRRKZIZTDTXEZZJ4QZQIG7JFVSLAWS77CXI",
   "contract": {
-    "contractId": "CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7",
-    "wasmSizeBytes": 34287,
-    "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CALLRLIIQHDQN26JKYKWFWI7NAQMHWVLDFHDDI6UH6SG5AV6H3KWNDN7"
+    "contractId": "CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3",
+    "wasmSizeBytes": 34456,
+    "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CB53PQLVCM7SNBRUC4WPWEBW4NGFPFE26XIVTMY7F7D5ESL6K6NWRNY3"
   },
   "optimisticSummary": {
     "honestRoundSteps": 25000,
-    "honestComputeMs": 8560,
+    "honestComputeMs": 8506,
     "bisectionSteps": 16,
     "bisectionForgedStep": 11,
     "bisectionRoundsExecuted": 4
@@ -26,7 +26,7 @@
     "totalAccountedStroops": "50000000",
     "unattributedSurplusStroops": "0",
     "isSolvent": true,
-    "ledgerSequence": 6424131
+    "ledgerSequence": 6432820
   },
   "statsSnapshot": {
     "challengeCount": 4,
@@ -43,191 +43,191 @@
     {
       "description": "Mode A · Open Beacon Round #1 (50 BN254 Fr MinRoot Steps · 2 XLM Bounty)",
       "method": "create_challenge",
-      "hash": "83eaf37d298999bfb65f63d629f44a196c6306248b36e976136620c09b36a3d8",
-      "ledger": 6424100,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/83eaf37d298999bfb65f63d629f44a196c6306248b36e976136620c09b36a3d8"
+      "hash": "177e57cb1552301845327340ba54c845c02d789377bb134956f8b150dbfb57ef",
+      "ledger": 6432789,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/177e57cb1552301845327340ba54c845c02d789377bb134956f8b150dbfb57ef"
     },
     {
       "description": "Mode A · Verify 50 MinRoot Steps in 1 TX -> Beacon #1 Finalized (+2 XLM)",
       "method": "verify_vdf_chunk",
-      "hash": "1c94e9c08483058d4c7b039437392c9cb5acc8fa0fcb6a884dde715aeeab97ff",
-      "ledger": 6424101,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1c94e9c08483058d4c7b039437392c9cb5acc8fa0fcb6a884dde715aeeab97ff"
+      "hash": "e1d77484b869c09f9cdda2af63efe7dc688df11ef24e01d0db2f6db23ff8f0b4",
+      "ledger": 6432790,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e1d77484b869c09f9cdda2af63efe7dc688df11ef24e01d0db2f6db23ff8f0b4"
     },
     {
       "description": "Mode A · Lock Time-Capsule #2 (60 MinRoot Steps · 5 XLM Escrow)",
       "method": "create_challenge",
-      "hash": "21f1ec446a45cc1292c2b7132f8b144f4c559de467ae69b91d30baa14b396e14",
-      "ledger": 6424102,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/21f1ec446a45cc1292c2b7132f8b144f4c559de467ae69b91d30baa14b396e14"
+      "hash": "411cebc747f6fca5be20763c0770246e67bfb7b111061ce92b39d268a3461b47",
+      "ledger": 6432791,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/411cebc747f6fca5be20763c0770246e67bfb7b111061ce92b39d268a3461b47"
     },
     {
       "description": "Mode A · Verify Chunk 1/2 (steps 1..30) on Capsule #2",
       "method": "verify_vdf_chunk",
-      "hash": "9c95b791ec384b82166e164b43cd26dde965a88c728133fd013a55059d71996c",
-      "ledger": 6424103,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9c95b791ec384b82166e164b43cd26dde965a88c728133fd013a55059d71996c"
+      "hash": "f3d7c6d9edcf619dd0b2e8c868e37a13ead4bbc0d72d7978db6361d01274804c",
+      "ledger": 6432792,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f3d7c6d9edcf619dd0b2e8c868e37a13ead4bbc0d72d7978db6361d01274804c"
     },
     {
       "description": "Mode A · Verify Chunk 2/2 (steps 31..60) -> Capsule #2 Decrypted (+5 XLM)",
       "method": "verify_vdf_chunk",
-      "hash": "e3ddd676ad1cc051a238309cc5414ed79e85191bcaecb40cc1729a2734f320f9",
-      "ledger": 6424104,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e3ddd676ad1cc051a238309cc5414ed79e85191bcaecb40cc1729a2734f320f9"
+      "hash": "368eaac20198ba2cc3d477831cb76d44b38343a3db703093593f9760b0a1de7a",
+      "ledger": 6432793,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/368eaac20198ba2cc3d477831cb76d44b38343a3db703093593f9760b0a1de7a"
     },
     {
       "description": "Mode A · Open Live Judge Capsule #3 (40 MinRoot Steps · Interactive)",
       "method": "create_challenge",
-      "hash": "653c5e1a14d67e74be0fda0eda3d6aa847f73f4a8c72c5af65d171d225aacb9b",
-      "ledger": 6424105,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/653c5e1a14d67e74be0fda0eda3d6aa847f73f4a8c72c5af65d171d225aacb9b"
+      "hash": "6afb2f21afd1780dff8646f4d4f0c2f0df5546276f344e62d484da24080676cc",
+      "ledger": 6432794,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6afb2f21afd1780dff8646f4d4f0c2f0df5546276f344e62d484da24080676cc"
     },
     {
       "description": "Mode B · Open Optimistic VDF #1 (25,000 Steps · 3 XLM Bounty · 5 XLM Bond)",
       "method": "open_optimistic_vdf",
-      "hash": "4d3767e20e651ba1a0942768f1034ce2965afa7638ea3af011211fcbece0ec3b",
-      "ledger": 6424108,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4d3767e20e651ba1a0942768f1034ce2965afa7638ea3af011211fcbece0ec3b"
+      "hash": "60fdc28afdb3e31469adcd2cdca437412d88f72557076ab71d9f1c6ba752f60e",
+      "ledger": 6432797,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/60fdc28afdb3e31469adcd2cdca437412d88f72557076ab71d9f1c6ba752f60e"
     },
     {
       "description": "Mode B · Submit O(1) Optimistic Claim for 25,000 Real MinRoot Steps",
       "method": "submit_optimistic_claim",
-      "hash": "be35f466e0849283fa8507258af7d7610747e66d5a0bd5a0495bb38d35176ed1",
-      "ledger": 6424109,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/be35f466e0849283fa8507258af7d7610747e66d5a0bd5a0495bb38d35176ed1"
+      "hash": "13b7d76cfc2c82d0b44fd81461f20d2a4a90203d9be233da6572c7de61e56191",
+      "ledger": 6432798,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/13b7d76cfc2c82d0b44fd81461f20d2a4a90203d9be233da6572c7de61e56191"
     },
     {
       "description": "Mode B · Finalize 25,000-Step Optimistic VDF #1 in 1 O(1) TX (Unchallenged!)",
       "method": "finalize_optimistic_vdf",
-      "hash": "319f5d01a3706cb7e041f1b603784bd7dde8af8f7a3a588ade5a7e3bf3c78f51",
-      "ledger": 6424113,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/319f5d01a3706cb7e041f1b603784bd7dde8af8f7a3a588ade5a7e3bf3c78f51"
+      "hash": "c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957",
+      "ledger": 6432802,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c6efc83795828e5189664dca4f813af8ff2a956133bb1993dd44cd0fd6c94957"
     },
     {
       "description": "Mode B · Open Optimistic VDF #2 (16 Steps · 4 XLM Bond · Fraud-Proof Demo)",
       "method": "open_optimistic_vdf",
-      "hash": "362321a5c074609be21adab6a60dddcb8356f2f96c91972c0a31af539e5f3928",
-      "ledger": 6424114,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/362321a5c074609be21adab6a60dddcb8356f2f96c91972c0a31af539e5f3928"
+      "hash": "78a8fde3b27554f847d44e0471a213b7c99601c6cf12aaca2a2aef7e124e43a3",
+      "ledger": 6432803,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/78a8fde3b27554f847d44e0471a213b7c99601c6cf12aaca2a2aef7e124e43a3"
     },
     {
       "description": "Mode B · Cheating Solver Submits Forged Output (Corrupted at Step #11)",
       "method": "submit_optimistic_claim",
-      "hash": "3587237c15698fde5c05a4ddda6da94043704f01e1a4ab90cb35fe0f9e688189",
-      "ledger": 6424115,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3587237c15698fde5c05a4ddda6da94043704f01e1a4ab90cb35fe0f9e688189"
+      "hash": "8be2e8b0dda0441ebe74bf439ab3d671cd0216eca7d83b7d21129dbaa76b31ae",
+      "ledger": 6432804,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8be2e8b0dda0441ebe74bf439ab3d671cd0216eca7d83b7d21129dbaa76b31ae"
     },
     {
       "description": "Mode B · Watchtower Opens Bisection Dispute (Posts 4 XLM Counter-Bond)",
       "method": "open_bisection_dispute",
-      "hash": "56849e5d4f362822a9f5d9bdd1e9d6c777b3cfc71f3358f6970d9b21e43347aa",
-      "ledger": 6424116,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/56849e5d4f362822a9f5d9bdd1e9d6c777b3cfc71f3358f6970d9b21e43347aa"
+      "hash": "718536d606d39ee26b0ed623118bf975cfe67b3171b71f3fd79e02d03740713a",
+      "ledger": 6432805,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/718536d606d39ee26b0ed623118bf975cfe67b3171b71f3fd79e02d03740713a"
     },
     {
       "description": "Mode B · Bisect Round 1: Solver proposes midpoint x_8 in [0, 16]",
       "method": "bisect_propose_mid",
-      "hash": "e5be148680c7a6d5eabc75a5680a5e928bad5007d65c0b3ebeeb363e0fa715a7",
-      "ledger": 6424117,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e5be148680c7a6d5eabc75a5680a5e928bad5007d65c0b3ebeeb363e0fa715a7"
+      "hash": "a216bf9f9d3b502e67112265e79cfcd37479bc2933e006b780e8801cbf814837",
+      "ledger": 6432806,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a216bf9f9d3b502e67112265e79cfcd37479bc2933e006b780e8801cbf814837"
     },
     {
       "description": "Mode B · Bisect Round 1: Watchtower narrows to [8, 16]",
       "method": "bisect_pick_half",
-      "hash": "6a95a30fccc722f03c90c57b537c3eb812d8a38fc8875992f62fe2176189a37b",
-      "ledger": 6424118,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6a95a30fccc722f03c90c57b537c3eb812d8a38fc8875992f62fe2176189a37b"
+      "hash": "efe4cda67fe8494656ff7fcd4c083028d91e37cf0a3ac4c85633ed58fc689609",
+      "ledger": 6432807,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/efe4cda67fe8494656ff7fcd4c083028d91e37cf0a3ac4c85633ed58fc689609"
     },
     {
       "description": "Mode B · Bisect Round 2: Solver proposes midpoint x_12 in [8, 16]",
       "method": "bisect_propose_mid",
-      "hash": "2e5fc91dd8d162d0e5d87cad6b7a890506b7ea6b95f76f54337f6e695388f400",
-      "ledger": 6424119,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2e5fc91dd8d162d0e5d87cad6b7a890506b7ea6b95f76f54337f6e695388f400"
+      "hash": "39fe0b920e585e8de9bde48122e644cffc468022c7feb1fb8cca91a75e3015e9",
+      "ledger": 6432808,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/39fe0b920e585e8de9bde48122e644cffc468022c7feb1fb8cca91a75e3015e9"
     },
     {
       "description": "Mode B · Bisect Round 2: Watchtower narrows to [8, 12]",
       "method": "bisect_pick_half",
-      "hash": "1e9da898575bbd3c146bed3f72b074651f0db8d3beeff67d402a37603177f9f8",
-      "ledger": 6424120,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1e9da898575bbd3c146bed3f72b074651f0db8d3beeff67d402a37603177f9f8"
+      "hash": "0b05b5aa046771250b3434a443f6e1e9828583c886d7c7e025ca3fc7456b05b8",
+      "ledger": 6432809,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/0b05b5aa046771250b3434a443f6e1e9828583c886d7c7e025ca3fc7456b05b8"
     },
     {
       "description": "Mode B · Bisect Round 3: Solver proposes midpoint x_10 in [8, 12]",
       "method": "bisect_propose_mid",
-      "hash": "8d2901f7a488c06c5db458e13f62012a27f9d8cb4f2180fafe63592601e4f636",
-      "ledger": 6424121,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8d2901f7a488c06c5db458e13f62012a27f9d8cb4f2180fafe63592601e4f636"
+      "hash": "989bfc39227a4464ca0a0a95c503b0ead5bdc37ebc91903118feaa79a5dd29bd",
+      "ledger": 6432810,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/989bfc39227a4464ca0a0a95c503b0ead5bdc37ebc91903118feaa79a5dd29bd"
     },
     {
       "description": "Mode B · Bisect Round 3: Watchtower narrows to [10, 12]",
       "method": "bisect_pick_half",
-      "hash": "1dd3abbf77a623f958064f1af2d037630679ac2400e6d92ad94ff55e274be51d",
-      "ledger": 6424122,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1dd3abbf77a623f958064f1af2d037630679ac2400e6d92ad94ff55e274be51d"
+      "hash": "c731ac5d81449c7ca820bd25dffa67122199b565944c1fa16b4d2698c0451038",
+      "ledger": 6432811,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c731ac5d81449c7ca820bd25dffa67122199b565944c1fa16b4d2698c0451038"
     },
     {
       "description": "Mode B · Bisect Round 4: Solver proposes midpoint x_11 in [10, 12]",
       "method": "bisect_propose_mid",
-      "hash": "418b8ab69758343a85dd7fde48fad40b353e47f03f6414163a7f8c791b6e8419",
-      "ledger": 6424123,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/418b8ab69758343a85dd7fde48fad40b353e47f03f6414163a7f8c791b6e8419"
+      "hash": "b1a6932b0aacb10d5191c57cdc8050a042d61da8d7f0916b2ea2bf03360ad4bf",
+      "ledger": 6432812,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b1a6932b0aacb10d5191c57cdc8050a042d61da8d7f0916b2ea2bf03360ad4bf"
     },
     {
       "description": "Mode B · Bisect Round 4: Watchtower narrows to [10, 11]",
       "method": "bisect_pick_half",
-      "hash": "47bfccb27ea160127d3a9c70033f80116324c7af92c14537d03f6d312de16d04",
-      "ledger": 6424124,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/47bfccb27ea160127d3a9c70033f80116324c7af92c14537d03f6d312de16d04"
+      "hash": "ef0e5a886601a7647a9f74276f2d8cbeb4f85922e6b07061ae9ecee2f78dc41f",
+      "ledger": 6432813,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ef0e5a886601a7647a9f74276f2d8cbeb4f85922e6b07061ae9ecee2f78dc41f"
     },
     {
       "description": "Mode B · Single-Step BN254 Fr Proof Isolates Forged Step #11 -> 100% SLASH (+8 XLM to Watchtower!)",
       "method": "resolve_single_step_proof",
-      "hash": "911a8d00f7b2ad79ebfd1c07ad57c4fca946a608b3d7865e67197e86948a4589",
-      "ledger": 6424125,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/911a8d00f7b2ad79ebfd1c07ad57c4fca946a608b3d7865e67197e86948a4589"
+      "hash": "6a06d13863f17d56c4269c051d169fd64d1bbd0882bd98cea61550d0f957c6e2",
+      "ledger": 6432814,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6a06d13863f17d56c4269c051d169fd64d1bbd0882bd98cea61550d0f957c6e2"
     },
     {
       "description": "Mode C · Open Beacon #4 (20 Steps) for MEV-Proof Fair Auction #1",
       "method": "create_challenge",
-      "hash": "4f9d50307719408e32af302074f6678a5edf347f4433827017af61a463e0f780",
-      "ledger": 6424126,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4f9d50307719408e32af302074f6678a5edf347f4433827017af61a463e0f780"
+      "hash": "a0220d9ad6c90e9cc8aec131de094300750625f4777bf0438121aaf27da47d4a",
+      "ledger": 6432815,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a0220d9ad6c90e9cc8aec131de094300750625f4777bf0438121aaf27da47d4a"
     },
     {
       "description": "Mode C · Create MEV-Proof Fair Auction #1 Bound to Beacon #4 (5 XLM Stake)",
       "method": "create_fair_auction",
-      "hash": "abee8ae7ed981f72df41b6a6826f3d5deead2ac38dbfd18adc6f49c81ace0faa",
-      "ledger": 6424127,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/abee8ae7ed981f72df41b6a6826f3d5deead2ac38dbfd18adc6f49c81ace0faa"
+      "hash": "43b01d8f9be6b4506ec49d82b96680a6f91219d68e5cb40728c0618ea240dd4f",
+      "ledger": 6432816,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/43b01d8f9be6b4506ec49d82b96680a6f91219d68e5cb40728c0618ea240dd4f"
     },
     {
       "description": "Mode C · Bidder #1 Commits Blind Hash Before VDF Solves",
       "method": "commit_fair_bid",
-      "hash": "80ba036b6dc4ddf65d9eac11415c08c2f579b65c0b5401f556937e9f49f391a7",
-      "ledger": 6424128,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/80ba036b6dc4ddf65d9eac11415c08c2f579b65c0b5401f556937e9f49f391a7"
+      "hash": "2b493faa97882f07d92f46884a768c5dd4072a9aca2291c6827d41bac74a187f",
+      "ledger": 6432817,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2b493faa97882f07d92f46884a768c5dd4072a9aca2291c6827d41bac74a187f"
     },
     {
       "description": "Mode C · Bidder #2 Commits Blind Hash Before VDF Solves",
       "method": "commit_fair_bid",
-      "hash": "1acef65f8e6b199a22f6a07a6c479ae9544167909bd424932384d7eab4575208",
-      "ledger": 6424129,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1acef65f8e6b199a22f6a07a6c479ae9544167909bd424932384d7eab4575208"
+      "hash": "493f44a294207718b1d326e7a169fdd495bf87ac323b4e3d3897b8a54199e529",
+      "ledger": 6432818,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/493f44a294207718b1d326e7a169fdd495bf87ac323b4e3d3897b8a54199e529"
     },
     {
       "description": "Mode C · Solve Beacon #4 (20 MinRoot Steps) -> Unbiasable Auction Seed Ready",
       "method": "verify_vdf_chunk",
-      "hash": "90efa07dad135b583b49b6ba9276772de19f3b9c797b76b6ec543fc29b5bb5e2",
-      "ledger": 6424130,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/90efa07dad135b583b49b6ba9276772de19f3b9c797b76b6ec543fc29b5bb5e2"
+      "hash": "d1213c97ff049193d2f3ffeea7d7b97990ffc76c71acb6433604999a820c648b",
+      "ledger": 6432819,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/d1213c97ff049193d2f3ffeea7d7b97990ffc76c71acb6433604999a820c648b"
     },
     {
       "description": "Mode C · Settle MEV-Proof Fair Auction #1 Deterministically via IChronoBeacon (+10 XLM Winner Paid!)",
       "method": "settle_fair_auction",
-      "hash": "c8caca1597a6749a1d8cea61b76df6cec4d42e06b993185d554c8e6e81682a63",
-      "ledger": 6424131,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c8caca1597a6749a1d8cea61b76df6cec4d42e06b993185d554c8e6e81682a63"
+      "hash": "0a14c292171d0ed2fd9c6e3c7dad54d14d54fd64b102fc9910023e1b9339dca4",
+      "ledger": 6432820,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/0a14c292171d0ed2fd9c6e3c7dad54d14d54fd64b102fc9910023e1b9339dca4"
     }
   ]
 }

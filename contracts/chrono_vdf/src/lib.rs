@@ -63,6 +63,7 @@ pub enum VdfError {
     AuctionFull = 31,
     DuplicateBidder = 32,
     BeaconNotReady = 33,
+    SelfChallengeForbidden = 34,
 }
 
 #[contracttype]
@@ -674,6 +675,9 @@ impl ChronoVdfContract {
         if r.status != OptimisticStatus::Claimed {
             return Err(VdfError::InvalidRoundState);
         }
+        if challenger == r.solver {
+            return Err(VdfError::SelfChallengeForbidden);
+        }
         if env.ledger().sequence() >= r.challenge_deadline {
             return Err(VdfError::ChallengeWindowExpired);
         }
@@ -867,18 +871,31 @@ impl ChronoVdfContract {
                 bisection_rounds: d.bisection_steps_taken,
             })
         } else {
-            // SOLVER PROVED HONEST! Slash malicious Challenger -> Solver wins both bonds + bounty!
-            let total_payout = combined_bonds
-                .checked_add(r.solver_bounty)
+            // SOLVER PROVED STEP VALID! Slash 100% of Challenger's bond to Solver,
+            // AND reset to `Claimed` with a fresh `challenge_window_ledgers` so a Sybil
+            // self-challenger can NEVER steal premature finality from honest watchtowers!
+            let slash_payout = d.challenger_bond;
+            Self::sub_accounted(&env, &r.token, slash_payout)?;
+            r.status = OptimisticStatus::Claimed;
+            r.challenge_deadline = env
+                .ledger()
+                .sequence()
+                .checked_add(r.challenge_window_ledgers)
                 .ok_or(VdfError::Overflow)?;
-            Self::finalize_optimistic_internal(&env, &mut r, total_payout)?;
+            Self::save_optimistic_round(&env, &r);
+
+            token::Client::new(&env, &r.token).transfer(
+                &env.current_contract_address(),
+                &d.solver,
+                &slash_payout,
+            );
 
             BisectionResolvedEvent {
                 round_id,
                 solver_slashed: false,
                 single_step_index: step_idx,
                 winner: d.solver.clone(),
-                payout_stroops: total_payout,
+                payout_stroops: slash_payout,
             }
             .publish(&env);
 
@@ -888,7 +905,7 @@ impl ChronoVdfContract {
                 single_step_index: step_idx,
                 single_step_valid: true,
                 winner: d.solver,
-                payout_stroops: total_payout,
+                payout_stroops: slash_payout,
                 bisection_rounds: d.bisection_steps_taken,
             })
         }
@@ -948,11 +965,23 @@ impl ChronoVdfContract {
                 bisection_rounds: d.bisection_steps_taken,
             })
         } else {
-            // Challenger stalled -> Slash challenger, finalize round & pay Solver
-            let total_payout = combined_bonds
-                .checked_add(r.solver_bounty)
+            // Challenger stalled -> Slash 100% challenger bond to Solver and re-open a fresh
+            // challenge window (prevents Sybil timeout premature finality!)
+            let slash_payout = d.challenger_bond;
+            Self::sub_accounted(&env, &r.token, slash_payout)?;
+            r.status = OptimisticStatus::Claimed;
+            r.challenge_deadline = env
+                .ledger()
+                .sequence()
+                .checked_add(r.challenge_window_ledgers)
                 .ok_or(VdfError::Overflow)?;
-            Self::finalize_optimistic_internal(&env, &mut r, total_payout)?;
+            Self::save_optimistic_round(&env, &r);
+
+            token::Client::new(&env, &r.token).transfer(
+                &env.current_contract_address(),
+                &d.solver,
+                &slash_payout,
+            );
 
             Ok(BisectionResolution {
                 round_id,
@@ -960,7 +989,7 @@ impl ChronoVdfContract {
                 single_step_index: 0,
                 single_step_valid: true,
                 winner: d.solver,
-                payout_stroops: total_payout,
+                payout_stroops: slash_payout,
                 bisection_rounds: d.bisection_steps_taken,
             })
         }

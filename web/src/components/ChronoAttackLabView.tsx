@@ -126,7 +126,7 @@ export default function ChronoAttackLabView() {
         </div>
       ) : (
         <div className="chrono-card p-8 text-center text-sm text-slate-400">
-          Click <strong className="text-white">Run Live 7-Vector Attack Suite</strong> to verify BN254 Fr algebraic soundness live on Protocol 30 Testnet.
+          Click <strong className="text-white">Run Live 9-Vector Attack Suite</strong> to verify BN254 Fr algebraic soundness, Mode B O(log T) bisection guards, and Mode C MEV-proof auction invariants live on Protocol 30 Testnet.
         </div>
       )}
     </div>
