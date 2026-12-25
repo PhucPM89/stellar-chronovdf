@@ -27,3 +27,9 @@ Public blockchains cannot prove physical wall-clock elapsed time or generate unb
 - `cd scripts && npm install && cd .. && node scripts/verify-live.mjs` -> **100% PASS** (`100,146` real steps settled, `0` stroops solvency drift)
 - `node scripts/chrono-solver.mjs --once` -> Autonomous zero-key watchtower recomputation verified
 - Live Web App (`https://stellar-chronovdf.vercel.app`) -> Browser MinRoot Prover, `16-ary` Bisection Arena, Live Mainnet Entropy Clock, **Live On-Chain Attack Lab**, and Solvency Auditor
+
+
+## v4.0 Physical-Time Smart Account (`VdfTimeLockAccount` ? `CustomAccountInterface::__check_auth`)
+- **Unlocked Round #1 (100,000-Step Finalized MinRoot VDF)**: `CBCFASMVXG73YEYNIZVNPR2DS5E54CUQU3BQSAI4YNQ4SLQVQJZEJ53T` (TX `fc894ed9133f1d8b9380bb1ca7e5211f40c1e44472f0620f670e9c867f95a676`, Ledger `#6436089`) ? `check_vdf_unlock_status() == true`
+- **Locked Capsule #3 (Pending Unfinalized VDF)**: `CCIVIW4DYROV3NPUZWR3B6NKNMOQOUUIKAZQUS6RXOSHMEJGWYYWONXM` (TX `796a29a230b78185f51cbffec7aae9d4d7b56e55ba7f826f5c4609c5adcb895f`, Ledger `#6436105`) ? `check_vdf_unlock_status() == false` (`VdfNotYetFinalized`)
+- **Workspace Tests**: 32/32 PASS (`30` `chrono_vdf` + `2` `vdf_timelock_account`) | Live Attack Lab: 12/12 PASS

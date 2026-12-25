@@ -32,8 +32,32 @@ export interface ChronoStatePayload {
     optimisticFinalizedCount?: number;
     totalOptimisticStepsSettled?: number;
     fraudSlashCount?: number;
+    k16BisectionTurns?: number;
+    batchDexCount?: number;
     fairAuctionCount?: number;
     fairAuctionsSettled?: number;
+  };
+  batchDex1?: {
+    id: number;
+    label: string;
+    cleared: boolean;
+    clearingPrice: number;
+    matchedVolume: number;
+    ordersCount: number;
+    vdfRoundId: number;
+  } | null;
+  vdfTimeLockAccounts?: {
+    unlockedRound1: {
+      contractId: string;
+      roundId: number;
+      unlocked: boolean;
+      beaconHex: string | null;
+    };
+    lockedCapsule3: {
+      contractId: string;
+      roundId: number;
+      unlocked: boolean;
+    };
   };
   solvency: {
     liveXlm: number;

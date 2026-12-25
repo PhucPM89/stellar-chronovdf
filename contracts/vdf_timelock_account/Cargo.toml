@@ -1,0 +1,17 @@
+[package]
+name = "vdf_timelock_account"
+version = "4.0.0"
+edition = "2021"
+license = "MIT"
+description = "ChronoVDF v4.0 VdfTimeLockAccount — Soroban CustomAccountInterface smart account whose native __check_auth is physically gated by BN254 MinRoot VDF finality"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ed25519-dalek = "2"

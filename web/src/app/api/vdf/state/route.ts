@@ -51,9 +51,12 @@ export async function GET() {
     const cid = DEPLOYMENT.contract.contractId;
     const sourceAcc = await server.getAccount(DEPLOYMENT.solverAddress);
 
-    const [stats, sol] = await Promise.all([
+    const [stats, sol, batchDex1, vdfAcctUnlocked, vdfAcctLocked] = await Promise.all([
       simRead(cid, "get_stats", [], sourceAcc),
       simRead(cid, "audit_solvency", [Address.fromString(DEPLOYMENT.xlmSacAddress).toScVal()], sourceAcc),
+      simRead(cid, "get_batch_dex", [nativeToScVal(1n, { type: "u64" })], sourceAcc).catch(() => null),
+      simRead(DEPLOYMENT.vdfTimeLockAccounts.unlockedRound1.contractId, "check_vdf_unlock_status", [], sourceAcc).catch(() => null),
+      simRead(DEPLOYMENT.vdfTimeLockAccounts.lockedCapsule3.contractId, "check_vdf_unlock_status", [], sourceAcc).catch(() => null),
     ]);
 
     const count = Number(stats.challenge_count || 0);
@@ -155,8 +158,37 @@ export async function GET() {
         optimisticFinalizedCount: Number(stats.optimistic_finalized_count || 0),
         totalOptimisticStepsSettled: settledOptSteps,
         fraudSlashCount: Number(stats.fraud_slash_count || 0),
+        k16BisectionTurns: Number(stats.k16_bisection_turns || 0),
+        batchDexCount: Number(stats.batch_dex_count || 0),
         fairAuctionCount: aucCount,
         fairAuctionsSettled: fairAuctions.filter((a) => a.settled).length,
+      },
+      batchDex1: batchDex1
+        ? {
+            id: Number(batchDex1.id || 1),
+            label: String(batchDex1.label || "Mode D Batch DEX #1"),
+            cleared: Boolean(batchDex1.cleared),
+            clearingPrice: Number(batchDex1.clearing_price || 0),
+            matchedVolume: Number(batchDex1.total_matched_volume || 0),
+            filledOrdersCount: Number(batchDex1.filled_orders_count || 0),
+            ordersCount: Array.isArray(batchDex1.orders) ? batchDex1.orders.length : 0,
+            vdfRoundId: Number(batchDex1.vdf_round_id || 0),
+          }
+        : null,
+      vdfTimeLockAccounts: {
+        unlockedRound1: {
+          contractId: DEPLOYMENT.vdfTimeLockAccounts.unlockedRound1.contractId,
+          roundId: 1,
+          unlocked: Boolean(vdfAcctUnlocked?.unlocked),
+          beaconHex: vdfAcctUnlocked?.beacon_randomness
+            ? Buffer.from(vdfAcctUnlocked.beacon_randomness).toString("hex").slice(0, 16) + "…"
+            : null,
+        },
+        lockedCapsule3: {
+          contractId: DEPLOYMENT.vdfTimeLockAccounts.lockedCapsule3.contractId,
+          roundId: 3,
+          unlocked: Boolean(vdfAcctLocked?.unlocked),
+        },
       },
       solvency: {
         liveXlm: Number(sol.live_balance || 0) / 1e7,

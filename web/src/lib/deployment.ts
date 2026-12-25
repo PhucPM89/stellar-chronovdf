@@ -1,5 +1,5 @@
 export const DEPLOYMENT = {
-  version: "3.0.0",
+  version: "4.0.0",
   network: "Stellar Protocol 30 Testnet",
   rpcUrl: "https://soroban-testnet.stellar.org",
   mainnetHorizonUrl: "https://horizon.stellar.org",
@@ -11,6 +11,23 @@ export const DEPLOYMENT = {
   contract: {
     contractId: "CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH",
     wasmSizeBytes: 46686,
+  },
+  vdfTimeLockAccounts: {
+    wasmSizeBytes: 15992,
+    unlockedRound1: {
+      contractId: "CBCFASMVXG73YEYNIZVNPR2DS5E54CUQU3BQSAI4YNQ4SLQVQJZEJ53T",
+      roundId: 1,
+      isOptimistic: true,
+      deployTx: "fc894ed9133f1d8b9380bb1ca7e5211f40c1e44472f0620f670e9c867f95a676",
+      deployLedger: 6436089,
+    },
+    lockedCapsule3: {
+      contractId: "CCIVIW4DYROV3NPUZWR3B6NKNMOQOUUIKAZQUS6RXOSHMEJGWYYWONXM",
+      roundId: 3,
+      isOptimistic: false,
+      deployTx: "796a29a230b78185f51cbffec7aae9d4d7b56e55ba7f826f5c4609c5adcb895f",
+      deployLedger: 6436105,
+    },
   },
   proofTxs: [
     {

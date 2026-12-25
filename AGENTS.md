@@ -51,3 +51,5 @@ npm run dev
 ## Notes
 - `.secrets.local.json` is gitignored; `scripts/deploy-live.mjs` auto-generates and Friendbot-funds fresh Testnet keypairs if absent.
 - All live proof transactions and the deployed contract ID are pinned in `deployments/testnet.json` and `web/src/lib/deployment.ts`.
+
+- v4.0 `VdfTimeLockAccount` (`contracts/vdf_timelock_account`, `CustomAccountInterface::__check_auth`): Unlocked Round #1 `CBCFASMVXG73YEYNIZVNPR2DS5E54CUQU3BQSAI4YNQ4SLQVQJZEJ53T`, Locked Capsule #3 `CCIVIW4DYROV3NPUZWR3B6NKNMOQOUUIKAZQUS6RXOSHMEJGWYYWONXM`.

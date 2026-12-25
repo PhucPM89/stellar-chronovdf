@@ -304,6 +304,25 @@ export async function POST() {
       });
     }
 
+    // 12. Control #2 (v4.0): Verify Dual Live VdfTimeLockAccount (__check_auth) Physical-Time Gates
+    {
+      const [simUnlocked, simLocked] = await Promise.all([
+        simCall(DEPLOYMENT.vdfTimeLockAccounts.unlockedRound1.contractId, "check_vdf_unlock_status", [], sourceAcc),
+        simCall(DEPLOYMENT.vdfTimeLockAccounts.lockedCapsule3.contractId, "check_vdf_unlock_status", [], sourceAcc),
+      ]);
+      const u = rpc.Api.isSimulationSuccess(simUnlocked) && simUnlocked.result ? scValToNative(simUnlocked.result.retval) : null;
+      const l = rpc.Api.isSimulationSuccess(simLocked) && simLocked.result ? scValToNative(simLocked.result.retval) : null;
+      const ok = Boolean(u?.unlocked === true && l?.unlocked === false);
+      results.push({
+        id: "v4-vdf-timelock-account-gate",
+        title: "Control #2 (v4.0): VdfTimeLockAccount (__check_auth) Physical-Time Gate (100k-Step Unlocked vs Pending Locked)",
+        category: "CONTROL",
+        expected: "Round #1 (100k-step Finalized VDF) unlocked == true AND Capsule #3 (Pending VDF) unlocked == false",
+        passed: ok,
+        detail: `VdfTimeLockAccount #1 (${DEPLOYMENT.vdfTimeLockAccounts.unlockedRound1.contractId.slice(0, 8)}…) unlocked=${u?.unlocked} | Account #2 (${DEPLOYMENT.vdfTimeLockAccounts.lockedCapsule3.contractId.slice(0, 8)}…) unlocked=${l?.unlocked}.`,
+      });
+    }
+
     return NextResponse.json({
       network: DEPLOYMENT.network,
       contractId: cid,
