@@ -1,7 +1,7 @@
 # ChronoVDF v3.0 — Optimistic O(log T) Bisection & Native BN254 Fr MinRoot VDF on Stellar Protocol 30
 
 **Live Production App:** [https://stellar-chronovdf.vercel.app](https://stellar-chronovdf.vercel.app)  
-**Keynote Demo Video:** [https://youtu.be/Hhd8WB08srY](https://youtu.be/Hhd8WB08srY)  
+**Keynote Demo Video:** [https://youtu.be/LAh4xrzMF2g](https://youtu.be/LAh4xrzMF2g)  
 **Live Protocol 30 Contract:** [`CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH`](https://stellar.expert/explorer/testnet/contract/CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH) (`34,456 B` optimized WASM · `22` exported functions · `0` stroops solvency drift)
 
 ---

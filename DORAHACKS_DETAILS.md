@@ -1,7 +1,7 @@
 # ChronoVDF v3.0 — 16-ary Anti-Griefing Optimistic Bisection, 100,000-Step Real MinRoot VDF & MEV-Shielded Uniform-Price Batch Clearing DEX on Stellar Protocol 30
 
 **Live Production App:** https://stellar-chronovdf.vercel.app  
-**Demo Video:** https://youtu.be/Hhd8WB08srY  
+**Demo Video:** https://youtu.be/LAh4xrzMF2g  
 **GitHub Repository:** https://github.com/PhucPM89/stellar-chronovdf  
 **Live Protocol 30 Contract:** `CDSUF66EAYRPGH4N674HMEZTUMFWD2HP2WVOCERPEG6KTJXV7SQXMWHH` (`46,686 B` optimized WASM · `31` entrypoints · `0` stroops solvency drift)
 
