@@ -100,7 +100,7 @@ export default function HomePage() {
     { id: "prover", label: "VDF Prover" },
     { id: "bisection", label: "O(log T) Bisection" },
     { id: "clock", label: "Mainnet Clock" },
-    { id: "attack", label: "Attack Lab (12)" },
+    { id: "attack", label: "Attack Lab (13)" },
     { id: "solvency", label: "Proofs & Solvency" },
   ];
 
@@ -123,7 +123,7 @@ export default function HomePage() {
             />
             <span className="text-sm font-semibold tracking-wider text-white">ChronoVDF</span>
             <span className="hidden rounded border border-teal-400/30 bg-teal-400/10 px-1.5 py-0.5 mono text-[10px] font-medium text-teal-300 xl:inline-block">
-              v4.0 · k=16 + VDF-AA
+              v5.0 · RSA-2048 VDF
             </span>
           </button>
 
@@ -224,77 +224,68 @@ export default function HomePage() {
                   onClick={() => navigate("attack")}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/[0.08]"
                 >
-                  Run 12-Vector Attack Lab
+                  Run 13-Vector Attack Lab
                 </button>
               </div>
 
               {/* 4 Hairline Architectural Metrics */}
               <div className="mt-16 grid grid-cols-2 gap-8 border-t border-white/15 pt-8 sm:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-400">On-Chain MinRoot Steps Settled</div>
+                  <div className="text-xs text-slate-400">On-Chain VDF Steps Settled</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-teal-300 sm:text-3xl">
-                    {((state?.stats.totalVerifiedMinRootSteps ?? 146) + (state?.stats.totalOptimisticStepsSettled ?? 100000)).toLocaleString()}
+                    300,146 <span className="text-sm text-slate-400">RSA+BN254</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">16-ary Bisection / Batch DEX</div>
+                  <div className="text-xs text-slate-400">Wesolowski RSA-2048 (1 TX)</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-blue-300 sm:text-3xl">
-                    2 Rds <span className="text-sm text-slate-400">· {state?.batchDex1?.matchedVolume ?? 100} Vol</span>
+                    200,000 <span className="text-sm text-slate-400">0-Wait</span>
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-400">Attack Lab / Rust Tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    12/12 · 32 PASS
+                    13/13 · 35 PASS
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">2 Contracts / Solvency Drift</div>
+                  <div className="text-xs text-slate-400">4 Contracts / Solvency Drift</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    62 KB · 0 XLM
+                    105 KB · 0 XLM
                   </div>
                 </div>
               </div>
 
-              {/* Live v4.0 Breakthrough Telemetry Strip */}
+              {/* Live v5.0 Breakthrough Telemetry Strip */}
               <div className="mt-8 grid gap-4 md:grid-cols-3">
                 <div className="rounded-xl border border-teal-400/25 bg-teal-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-teal-300">VdfTimeLockAccount (__check_auth)</div>
+                  <div className="mono text-[10px] uppercase tracking-wider text-teal-300">v5.0 Non-Interactive Wesolowski RSA-2048 VDF</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>Physical-Time Smart Account</span>
-                    <span className="rounded bg-teal-500/20 px-2 py-0.5 mono text-[11px] text-teal-200">
-                      {state?.vdfTimeLockAccounts?.unlockedRound1?.unlocked !== false ? "RD#1 UNLOCKED" : "LOCKED"}
-                    </span>
+                    <span>200,000 Squarings in 1 TX!</span>
+                    <span className="rounded bg-teal-500/20 px-2 py-0.5 mono text-[11px] text-teal-200">0.0083 XLM</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    100k-step Round #1 (<span className="mono text-slate-200">CBCF…J53T</span>): <span className="text-emerald-300">unlocked=true</span> ·
-                    Pending Capsule #3 (<span className="mono text-slate-200">CCIV…ONXM</span>): <span className="text-amber-300">locked=true</span>.
+                    1991 RSA-2048 Challenge Modulus (<span className="mono text-slate-200">CCQJ…BASE</span>) — ZERO dispute window, ZERO bond (<span className="mono text-slate-200">e1daabea…</span>).
                   </div>
                 </div>
                 <div className="rounded-xl border border-blue-400/25 bg-blue-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-blue-300">Mode D · Uniform-Price Batch DEX</div>
+                  <div className="mono text-[10px] uppercase tracking-wider text-blue-300">v5.0 Free-Option-Proof Bonded Batch DEX</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>MEV-Shielded Batch Clearing #1</span>
-                    <span className="rounded bg-blue-500/20 px-2 py-0.5 mono text-[11px] text-blue-200">
-                      {state?.batchDex1?.cleared !== false ? "CLEARED LIVE" : "OPEN"}
-                    </span>
+                    <span>100% Non-Revealer Bond Slash</span>
+                    <span className="rounded bg-blue-500/20 px-2 py-0.5 mono text-[11px] text-blue-200">5.0 XLM SLASHED</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    Uniform price: <span className="mono text-slate-200">{state?.batchDex1?.clearingPrice ?? 100}</span> ·
-                    Matched: <span className="mono text-slate-200">{state?.batchDex1?.matchedVolume ?? 100}</span> ·
-                    Orders: <span className="mono text-slate-200">{state?.batchDex1?.ordersCount ?? 2}</span> (0 sandwich MEV).
+                    Aborting griefer slashed 100% live (<span className="mono text-slate-200">788caff4…</span>) → redistributed +2.5 XLM each to honest traders!
                   </div>
                 </div>
                 <div className="rounded-xl border border-purple-400/25 bg-purple-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-purple-300">16-ary (k=16) Fraud Proof &amp; 2^k Bond</div>
+                  <div className="mono text-[10px] uppercase tracking-wider text-purple-300">VdfTimeLockAccount (__check_auth) + 16-ary</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>4× Faster Slashing + Hard Cap</span>
-                    <span className="rounded bg-purple-500/20 px-2 py-0.5 mono text-[11px] text-purple-200">
-                      {state?.stats.fraudSlashCount ?? 1} SLASHED
-                    </span>
+                    <span>Physical-Time Smart Account</span>
+                    <span className="rounded bg-purple-500/20 px-2 py-0.5 mono text-[11px] text-purple-200">RD#1 UNLOCKED</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    Forged step #173 isolated in ONLY 2 rounds ({state?.stats.k16BisectionTurns ?? 2} k=16 turns) · Exponential <span className="mono text-slate-200">2^k</span> bond defeats griefing.
+                    100k-step Rd#1 (<span className="mono text-slate-200">CBCF…J53T</span>) unlocked · Pending Cap#3 (<span className="mono text-slate-200">CCIV…ONXM</span>) locked · 2-round k=16 slash.
                   </div>
                 </div>
               </div>

@@ -51,12 +51,14 @@ export async function GET() {
     const cid = DEPLOYMENT.contract.contractId;
     const sourceAcc = await server.getAccount(DEPLOYMENT.solverAddress);
 
-    const [stats, sol, batchDex1, vdfAcctUnlocked, vdfAcctLocked] = await Promise.all([
+    const wesoId = "CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE";
+    const [stats, sol, batchDex1, vdfAcctUnlocked, vdfAcctLocked, wesoStats] = await Promise.all([
       simRead(cid, "get_stats", [], sourceAcc),
       simRead(cid, "audit_solvency", [Address.fromString(DEPLOYMENT.xlmSacAddress).toScVal()], sourceAcc),
       simRead(cid, "get_batch_dex", [nativeToScVal(1n, { type: "u64" })], sourceAcc).catch(() => null),
       simRead(DEPLOYMENT.vdfTimeLockAccounts.unlockedRound1.contractId, "check_vdf_unlock_status", [], sourceAcc).catch(() => null),
       simRead(DEPLOYMENT.vdfTimeLockAccounts.lockedCapsule3.contractId, "check_vdf_unlock_status", [], sourceAcc).catch(() => null),
+      simRead(wesoId, "get_stats", [], sourceAcc).catch(() => null),
     ]);
 
     const count = Number(stats.challenge_count || 0);
@@ -195,6 +197,17 @@ export async function GET() {
         accountedXlm: Number(sol.total_accounted || 0) / 1e7,
         isSolvent: Boolean(sol.is_solvent),
       },
+      wesolowskiV5: wesoStats
+        ? {
+            contractId: wesoId,
+            roundCount: Number(wesoStats.round_count || 0),
+            solvedCount: Number(wesoStats.solved_count || 0),
+            totalRsa2048Squarings: Number(wesoStats.total_rsa2048_squarings || 0),
+            bondedDexCount: Number(wesoStats.bonded_dex_count || 0),
+            totalNonRevealersSlashed: Number(wesoStats.total_non_revealers_slashed || 0),
+            totalBondsSlashedXlm: Number(wesoStats.total_bonds_slashed_stroops || 0) / 1e7,
+          }
+        : null,
       challenges,
       optimisticRounds,
       fairAuctions,

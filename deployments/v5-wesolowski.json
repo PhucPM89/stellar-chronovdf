@@ -1,0 +1,42 @@
+{
+  "version": "5.0.0",
+  "deployedAt": "2026-12-25T13:48:12.026Z",
+  "contractId": "CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE",
+  "wasmSizeBytes": 42954,
+  "tStepsVerified": 200000,
+  "evalMs": 1008,
+  "proveMs": 1519,
+  "primeNonce": 5,
+  "beaconHex": "991c97b02144b438a1f3d5243e2db5437cac3d09422ab9afb0ad3e5a30080aa1",
+  "txs": {
+    "deploy": {
+      "hash": "1af254fa768712cef8a95e89f9470b3a53e5881d96b0f787a90da6836f14910a",
+      "ledger": 6436552
+    },
+    "openRound1": {
+      "hash": "faca28c90be5708f4ec60eb6335386f07c61db62b542c7ee279f8242cbeadce5",
+      "ledger": 6436554
+    },
+    "submitWesolowski200k": {
+      "hash": "e1daabeaf9d3f292a3b361199fc900d2915ece627a8046e27b8c450ce92708a1",
+      "ledger": 6436560,
+      "minResourceFee": "83401"
+    },
+    "clearAndSlashNonRevealer": {
+      "hash": "788caff479181acbe6d186520837c6ec028fd7398cd4d91ba9a089509bbcd6ce",
+      "ledger": 6436566
+    }
+  },
+  "stats": {
+    "roundCount": 1,
+    "solvedCount": 1,
+    "totalRsa2048Squarings": 200000,
+    "totalNonRevealersSlashed": 1,
+    "totalBondsSlashedStroops": "50000000"
+  },
+  "solvency": {
+    "live": "0",
+    "accounted": "0",
+    "isSolvent": true
+  }
+}

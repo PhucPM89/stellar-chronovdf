@@ -1,0 +1,16 @@
+[package]
+name = "wesolowski_vdf"
+version = "5.0.0"
+edition = "2021"
+license = "MIT"
+description = "ChronoVDF v5.0 — Non-Interactive O(1) Wesolowski RSA-2048 VDF Verifier (1991 RSA-2048 Challenge Modulus, Zero Trusted Setup, Zero Challenge Window) + Free-Option-Proof Bonded Batch DEX"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

@@ -323,6 +323,33 @@ export async function POST() {
       });
     }
 
+    // 13. Exploit #11 (v5.0): Replay / Forged Proof on Solved 200,000-Step Non-Interactive Wesolowski RSA-2048 Round #1
+    {
+      const wesoId = "CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE";
+      const sim = await simCall(
+        wesoId,
+        "submit_wesolowski_proof",
+        [
+          u64(1),
+          addr(DEPLOYMENT.solverAddress),
+          bytes(Buffer.alloc(256, 3)),
+          bytes(Buffer.alloc(256, 5)),
+          nativeToScVal(5, { type: "u32" }),
+        ],
+        sourceAcc
+      );
+      const err = errStr(sim);
+      results.push({
+        id: "v5-wesolowski-rsa2048-replay",
+        title: "Exploit #11 (v5.0): Replay Solved 200,000-Step Non-Interactive Wesolowski RSA-2048 VDF Round #1",
+        category: "EXPLOIT",
+        expected: "Reject with WesoError::RoundAlreadySolved (#3)",
+        passed: !rpc.Api.isSimulationSuccess(sim) && err.includes("#3"),
+        detail: "Non-Interactive Wesolowski RSA-2048 VDF verified 200,000 sequential 2048-bit squarings in 1 single TX (0.0083 XLM, 0 challenge window) and permanently blocks replays.",
+        errorCode: err,
+      });
+    }
+
     return NextResponse.json({
       network: DEPLOYMENT.network,
       contractId: cid,

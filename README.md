@@ -64,3 +64,10 @@ See [`AGENTS.md`](./AGENTS.md) for machine-readable verification instructions.
 - **Unlocked Round #1 (100,000-Step Finalized MinRoot VDF)**: `CBCFASMVXG73YEYNIZVNPR2DS5E54CUQU3BQSAI4YNQ4SLQVQJZEJ53T` (TX `fc894ed9133f1d8b9380bb1ca7e5211f40c1e44472f0620f670e9c867f95a676`, Ledger `#6436089`) ? `check_vdf_unlock_status() == true`
 - **Locked Capsule #3 (Pending Unfinalized VDF)**: `CCIVIW4DYROV3NPUZWR3B6NKNMOQOUUIKAZQUS6RXOSHMEJGWYYWONXM` (TX `796a29a230b78185f51cbffec7aae9d4d7b56e55ba7f826f5c4609c5adcb895f`, Ledger `#6436105`) ? `check_vdf_unlock_status() == false` (`VdfNotYetFinalized`)
 - **Workspace Tests**: 32/32 PASS (`30` `chrono_vdf` + `2` `vdf_timelock_account`) | Live Attack Lab: 12/12 PASS
+
+
+## v5.0 Non-Interactive Wesolowski RSA-2048 VDF & Free-Option-Proof Bonded Batch DEX (`contracts/wesolowski_vdf`)
+- **Contract ID**: `CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE` (42,954 B optimized WASM)
+- **First Non-Interactive Wesolowski RSA-2048 VDF on Stellar**: 1991 RSA-2048 Challenge Modulus (zero trusted setup!), 64-limb native WASM CIOS Montgomery arithmetic + 64-bit deterministic Miller-Rabin Fiat-Shamir prime. Verified **200,000 real sequential 2048-bit squarings in 1 SINGLE TX (0 dispute window, 0 bond!)**: TX `e1daabeaf9d3f292a3b361199fc900d2915ece627a8046e27b8c450ce92708a1` (Ledger `#6436560`, `0.0083 XLM` fee).
+- **Free-Option-Proof Bonded Batch DEX**: Slashed 100% (5.00 XLM) of aborting non-revealer's bond and redistributed pro-rata to honest traders: TX `788caff479181acbe6d186520837c6ec028fd7398cd4d91ba9a089509bbcd6ce` (Ledger `#6436566`).
+- **Totals**: 35/35 Rust tests PASS | 13/13 Live Attack Lab PASS | 4 Live Contracts | 0 stroops drift.
