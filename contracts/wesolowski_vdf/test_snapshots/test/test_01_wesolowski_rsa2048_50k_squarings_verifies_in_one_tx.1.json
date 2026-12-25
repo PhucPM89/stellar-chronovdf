@@ -269,7 +269,7 @@
                       "symbol": "pi_proof"
                     },
                     "val": {
-                      "bytes": "b852307e41a26cf6568969d2dd0283b2b00fdeec323ab0368454e01b1698ef7bdaa5a91725813b5361315b092e55fd7e38465487080a3e014ac99b1d1c0794e3e95244eb8902ead0ab9715fd8fe55a43a358632bbddd0b936ccd720859341369cf5de5f7c4b037e911bf93de8c8c173be70c85d6dfa0dc36f7ed2ff2a51eec04902cb68d22ec1ff99f566ab3132050051c2976a7678ed5e2cfee1df844baa228ae137c9995bf32fc623f06351f05f65e834041bd9f1d1cae199b8e05765d526aeb5c7b8634705c67df016fce221dcdf8941991aa60eaee5dddb92a8bc1de24423209137b7d4f5e225bbdee1d4ae36dd66fa6f37a7b9ff86ae52e9814ada21a1a"
+                      "bytes": "a53ca5f3defcbc1edf647050425e5a36d39aa8981edd7e4dee49a124ed5d2f25b99d4fa4ae2d12db4c67d749d3f2b528fd7afefc3c0cb9f640c22993b0cf6fbbd68eeefc9f77d658064d4f90043132e7b912bcc9cfce61f74b4353940c2557ab23a3aaa7c6614079c03a6fd0762d03dabaac3a5695f51b326e9c303d0d92c43592bd37872c84cbf01449cf8eae67d307ac04c6ee0e8c7ee65773cafb26ca6609857c4999c3c23e66b83b88359f5bf3dc0a0bb47910816aea2734237bf524695535069fab7b994f3c8df66edacf93542dc735306f13bf69a5e68ab3479db0224c6b9d47e6872bf630e8020042efba9565fc2bb59fcc84e999d70e2409e1478355"
                     }
                   },
                   {
@@ -277,7 +277,7 @@
                       "symbol": "prime_nonce"
                     },
                     "val": {
-                      "u32": 3
+                      "u32": 151
                     }
                   },
                   {

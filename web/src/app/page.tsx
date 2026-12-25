@@ -262,7 +262,7 @@ export default function HomePage() {
                   <div className="mono text-[10px] uppercase tracking-wider text-teal-300">v5.0 Non-Interactive Wesolowski RSA-2048 VDF</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
                     <span>200,000 Squarings in 1 TX!</span>
-                    <span className="rounded bg-teal-500/20 px-2 py-0.5 mono text-[11px] text-teal-200">0.0083 XLM</span>
+                    <span className="rounded bg-teal-500/20 px-2 py-0.5 mono text-[11px] text-teal-200">0.0111 XLM</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
                     1991 RSA-2048 Challenge Modulus (<span className="mono text-slate-200">CCQJ…BASE</span>) — ZERO dispute window, ZERO bond (<span className="mono text-slate-200">e1daabea…</span>).

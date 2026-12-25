@@ -24,6 +24,7 @@ const INSTANCE_TTL_THRESHOLD: u32 = 50_000;
 const INSTANCE_TTL_EXTEND_TO: u32 = 500_000;
 const ENTRY_TTL_THRESHOLD: u32 = 50_000;
 const ENTRY_TTL_EXTEND_TO: u32 = 500_000;
+const MAX_BATCH_ORDERS: u32 = 32;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -380,6 +381,8 @@ impl WesolowskiVdfContract {
         salt: BytesN<32>,
     ) -> BytesN<32> {
         let mut pre = Bytes::from_slice(&env, b"CHRONOVDF:V5:BONDED_DEX:");
+        pre.append(&Bytes::from_slice(&env, &env.ledger().network_id().to_array()));
+        pre.append(&env.current_contract_address().to_string().to_bytes());
         pre.append(&Bytes::from_slice(&env, &dex_id.to_be_bytes()));
         pre.append(&trader.to_string().to_bytes());
         pre.push_back(if is_buy { 1 } else { 0 });
@@ -442,6 +445,9 @@ impl WesolowskiVdfContract {
         let round = load_round(&env, dex.vdf_round_id)?;
         if round.solved {
             return Err(WesoError::CommitPhaseClosed);
+        }
+        if dex.orders.len() >= MAX_BATCH_ORDERS {
+            return Err(WesoError::InvalidParams);
         }
         for o in dex.orders.iter() {
             if o.trader == trader {

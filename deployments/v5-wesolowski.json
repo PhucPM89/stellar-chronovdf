@@ -1,30 +1,30 @@
 {
   "version": "5.0.0",
-  "deployedAt": "2026-12-25T13:48:12.026Z",
-  "contractId": "CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE",
-  "wasmSizeBytes": 42954,
+  "deployedAt": "2026-12-25T14:11:48.766Z",
+  "contractId": "CBDBK7I7TRDCNUXAGRQAFG36NZM5SCKXQTGRQWGURZDNP3WXMIXADY4Y",
+  "wasmSizeBytes": 50100,
   "tStepsVerified": 200000,
-  "evalMs": 1008,
-  "proveMs": 1519,
-  "primeNonce": 5,
+  "evalMs": 1036,
+  "proveMs": 1544,
+  "primeNonce": 2,
   "beaconHex": "991c97b02144b438a1f3d5243e2db5437cac3d09422ab9afb0ad3e5a30080aa1",
   "txs": {
     "deploy": {
-      "hash": "1af254fa768712cef8a95e89f9470b3a53e5881d96b0f787a90da6836f14910a",
-      "ledger": 6436552
+      "hash": "f3c810092ba85b86e1b2d8efd8f89571a46313742f683a5880250df53d1fb310",
+      "ledger": 6436836
     },
     "openRound1": {
-      "hash": "faca28c90be5708f4ec60eb6335386f07c61db62b542c7ee279f8242cbeadce5",
-      "ledger": 6436554
+      "hash": "a4beca18781cfda11ed4baa49d6c0d02ce6633fd3341d22bc46b36b9e0e49e08",
+      "ledger": 6436837
     },
     "submitWesolowski200k": {
-      "hash": "e1daabeaf9d3f292a3b361199fc900d2915ece627a8046e27b8c450ce92708a1",
-      "ledger": 6436560,
-      "minResourceFee": "83401"
+      "hash": "36409d1def4c72cd01a41788a186cd50ab5106cca3f1c4d612d6216acea8b028",
+      "ledger": 6436843,
+      "minResourceFee": "110969"
     },
     "clearAndSlashNonRevealer": {
-      "hash": "788caff479181acbe6d186520837c6ec028fd7398cd4d91ba9a089509bbcd6ce",
-      "ledger": 6436566
+      "hash": "708284ba27e7c64c4b0f3a62fa0945d9ee5b08577b73e64e292ac019bb96fcaa",
+      "ledger": 6436849
     }
   },
   "stats": {

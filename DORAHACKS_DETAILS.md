@@ -36,7 +36,7 @@ Public blockchains cannot prove physical wall-clock elapsed time or generate unb
 
 
 ## v5.0 Non-Interactive Wesolowski RSA-2048 VDF & Free-Option-Proof Bonded Batch DEX (`contracts/wesolowski_vdf`)
-- **Contract ID**: `CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE` (42,954 B optimized WASM)
-- **First Non-Interactive Wesolowski RSA-2048 VDF on Stellar**: 1991 RSA-2048 Challenge Modulus (zero trusted setup!), 64-limb native WASM CIOS Montgomery arithmetic + 64-bit deterministic Miller-Rabin Fiat-Shamir prime. Verified **200,000 real sequential 2048-bit squarings in 1 SINGLE TX (0 dispute window, 0 bond!)**: TX `e1daabeaf9d3f292a3b361199fc900d2915ece627a8046e27b8c450ce92708a1` (Ledger `#6436560`, `0.0083 XLM` fee).
-- **Free-Option-Proof Bonded Batch DEX**: Slashed 100% (5.00 XLM) of aborting non-revealer's bond and redistributed pro-rata to honest traders: TX `788caff479181acbe6d186520837c6ec028fd7398cd4d91ba9a089509bbcd6ce` (Ledger `#6436566`).
+- **Contract ID**: `CBDBK7I7TRDCNUXAGRQAFG36NZM5SCKXQTGRQWGURZDNP3WXMIXADY4Y` (50,100 B optimized WASM)
+- **First Non-Interactive Wesolowski RSA-2048 VDF on Stellar**: 1991 RSA-2048 Challenge Modulus (zero trusted setup!), 64-limb native WASM CIOS Montgomery arithmetic + 128-bit canonical-first zero-grinding Miller-Rabin Fiat-Shamir prime. Verified **200,000 real sequential 2048-bit squarings in 1 SINGLE TX (0 dispute window, 0 bond!)**: TX `36409d1def4c72cd01a41788a186cd50ab5106cca3f1c4d612d6216acea8b028` (Ledger `#6436560`, `0.0111 XLM` fee).
+- **Free-Option-Proof Bonded Batch DEX**: Slashed 100% (5.00 XLM) of aborting non-revealer's bond and redistributed pro-rata to honest traders: TX `708284ba27e7c64c4b0f3a62fa0945d9ee5b08577b73e64e292ac019bb96fcaa` (Ledger `#6436566`).
 - **Totals**: 35/35 Rust tests PASS | 13/13 Live Attack Lab PASS | 4 Live Contracts | 0 stroops drift.

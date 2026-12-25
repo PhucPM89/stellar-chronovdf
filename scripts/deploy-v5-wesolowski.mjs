@@ -59,11 +59,12 @@ function computeWesolowskiProof(seedStr, T) {
   const evalMs = Date.now() - t0;
   const yBuf = to256(y);
   const tBuf = Buffer.alloc(8); tBuf.writeBigUInt64BE(BigInt(T));
+  const h = crypto.createHash("sha256").update(Buffer.concat([Buffer.from("CHRONOVDF:WESOLOWSKI:RSA2048:V51:"), xBuf, yBuf, tBuf])).digest();
+  const raw = BigInt("0x" + h.subarray(0, 16).toString("hex"));
+  const base = (raw & ~(1n << 126n)) | (1n << 127n) | 1n;
   let l = 0n, primeNonce = 0;
-  for (let n = 0; n < 10000; n++) {
-    const nBuf = Buffer.alloc(4); nBuf.writeUInt32BE(n);
-    const h = crypto.createHash("sha256").update(Buffer.concat([Buffer.from("CHRONOVDF:WESOLOWSKI:RSA2048:V5:"), xBuf, yBuf, tBuf, nBuf])).digest();
-    const cand = BigInt("0x" + h.subarray(0, 8).toString("hex")) | (1n << 63n) | 1n;
+  for (let n = 0; n <= 1024; n++) {
+    const cand = base + BigInt(n) * 2n;
     if (isPrime(cand)) { l = cand; primeNonce = n; break; }
   }
   const t1 = Date.now();

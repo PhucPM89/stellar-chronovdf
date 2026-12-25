@@ -51,7 +51,7 @@ export async function GET() {
     const cid = DEPLOYMENT.contract.contractId;
     const sourceAcc = await server.getAccount(DEPLOYMENT.solverAddress);
 
-    const wesoId = "CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE";
+    const wesoId = "CBDBK7I7TRDCNUXAGRQAFG36NZM5SCKXQTGRQWGURZDNP3WXMIXADY4Y";
     const [stats, sol, batchDex1, vdfAcctUnlocked, vdfAcctLocked, wesoStats] = await Promise.all([
       simRead(cid, "get_stats", [], sourceAcc),
       simRead(cid, "audit_solvency", [Address.fromString(DEPLOYMENT.xlmSacAddress).toScVal()], sourceAcc),

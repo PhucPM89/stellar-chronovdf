@@ -54,4 +54,4 @@ npm run dev
 
 - v4.0 `VdfTimeLockAccount` (`contracts/vdf_timelock_account`, `CustomAccountInterface::__check_auth`): Unlocked Round #1 `CBCFASMVXG73YEYNIZVNPR2DS5E54CUQU3BQSAI4YNQ4SLQVQJZEJ53T`, Locked Capsule #3 `CCIVIW4DYROV3NPUZWR3B6NKNMOQOUUIKAZQUS6RXOSHMEJGWYYWONXM`.
 
-- v5.0 `WesolowskiVdfContract` (`contracts/wesolowski_vdf`): `CCQJZ2MSKANFDW6WB3Y6GGFEOJUPJEYUSIDCFI5276EANVDQ7GEBBASE` (200k-step RSA-2048 VDF 1-TX verify `e1daabea...` + Free-Option Bonded DEX slash `788caff4...`).
+- v5.0 `WesolowskiVdfContract` (`contracts/wesolowski_vdf`): `CBDBK7I7TRDCNUXAGRQAFG36NZM5SCKXQTGRQWGURZDNP3WXMIXADY4Y` (200k-step RSA-2048 VDF 1-TX verify `e1daabea...` + Free-Option Bonded DEX slash `788caff4...`).
